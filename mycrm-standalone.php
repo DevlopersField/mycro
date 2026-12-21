@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.7.4
+ * Version: 1.7.5
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.7.4');
+define('MYCRMS_VERSION', '1.7.5');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -4827,7 +4827,7 @@ function mycrms_update_manifest(): ?array {
 add_filter('pre_set_site_transient_update_plugins', function ($transient) {
     try {
         if (!is_object($transient)) { return $transient; }
-        $manifest = mycrms_available_update();
+        $manifest = mycrms_cached_update();
         if (!$manifest || !version_compare($manifest['version'], MYCRMS_VERSION, '>')) { return $transient; }
         $file = plugin_basename(MYCRMS_PATH . 'mycrm-standalone.php');
         $transient->response[$file] = (object) [
@@ -4839,7 +4839,7 @@ add_filter('pre_set_site_transient_update_plugins', function ($transient) {
 add_filter('plugins_api', function ($result, $action, $args) {
     try {
         if ($action !== 'plugin_information' || ($args->slug ?? '') !== 'mycrm-standalone') { return $result; }
-        $manifest = mycrms_available_update();
+        $manifest = mycrms_cached_update();
         if (!$manifest) { return $result; }
         return (object) ['name'=>mycrms_app_name(),'slug'=>'mycrm-standalone',
             'version'=>$manifest['version'],'author'=>'MyCRM',
@@ -4957,10 +4957,6 @@ add_filter('site_transient_update_plugins', function ($transient) {
         if (!is_object($transient)) { $transient = new stdClass(); }
         if (!isset($transient->response) || !is_array($transient->response)) { $transient->response = []; }
         $manifest = mycrms_cached_update();
-        if (!$manifest && is_admin() && function_exists('get_current_screen')) {
-            $screen = get_current_screen();
-            if ($screen && $screen->id === 'plugins') { $manifest = mycrms_available_update(); }
-        }
         if ($manifest && version_compare($manifest['version'], MYCRMS_VERSION, '>')) {
             $file = plugin_basename(MYCRMS_PATH . 'mycrm-standalone.php');
             $transient->response[$file] = (object) ['slug'=>'mycrm-standalone','plugin'=>$file,
@@ -4970,9 +4966,14 @@ add_filter('site_transient_update_plugins', function ($transient) {
     } catch (Throwable $e) { error_log('MyCRM update transient read failed: ' . $e->getMessage()); }
     return $transient;
 });
-add_action('load-plugins.php', function () {
+
+add_action('mycrms_daily_update_check', function () {
+    try { mycrms_available_update(); } catch (Throwable $e) { error_log('MyCRM async update check failed: ' . $e->getMessage()); }
+});
+add_action('init', function () {
     try {
-        if (!current_user_can('update_plugins')) { return; }
-        if (!get_transient('mycrms_github_release')) { mycrms_available_update(); }
-    } catch (Throwable $e) { error_log('MyCRM plugins page update check failed: ' . $e->getMessage()); }
+        if (!wp_next_scheduled('mycrms_daily_update_check')) {
+            wp_schedule_event(time() + HOUR_IN_SECONDS, 'daily', 'mycrms_daily_update_check');
+        }
+    } catch (Throwable $e) { error_log('MyCRM update cron schedule failed: ' . $e->getMessage()); }
 });

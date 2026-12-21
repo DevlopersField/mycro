@@ -622,3 +622,6 @@ Date: 21 December 2026
 
 # MyCRM v1.7.4 QA
 - Plugins list + CRM Settings update injection. Sidebar arrow/sticky scroll. PHP/JS pass.
+
+# MyCRM v1.7.5 QA
+- No remote HTTP on plugins.php/init. Cached update only; daily cron + explicit check. PHP pass.
