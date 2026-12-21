@@ -613,3 +613,9 @@ Date: 21 December 2026
 - Visible Updates section + banner + Update Now. No silent auto-update.
 - Sticky sidebar/topbar; cleaner search/filters/forms/checkbox/radio.
 - PHP/JS syntax pass; static checks 5/5.
+
+# MyCRM v1.7.3 502 Hotfix
+- Root risk removed: update banner/settings no longer call GitHub/manifest on page load; cached result only.
+- Remote checks only on explicit Check for Updates / WP update transient, 3s timeout, negative cache.
+- Schema/activation check admin-only, version-gated, throttled. No frontend heavy work.
+- PHP/JS syntax pass.

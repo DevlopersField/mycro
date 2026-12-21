@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.7.2
+ * Version: 1.7.3
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.7.2');
+define('MYCRMS_VERSION', '1.7.3');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -547,6 +547,9 @@ function mycrms_schema_self_check(): void {
     static $checked = false;
     if ($checked) { return; }
     $checked = true;
+    if (get_option('mycrms_version') === MYCRMS_VERSION) { return; }
+    if (get_transient('mycrms_schema_check_lock')) { return; }
+    set_transient('mycrms_schema_check_lock', 1, 5 * MINUTE_IN_SECONDS);
     $required_tables = ['leads','activities','calls','followups','properties','projects','teams',
         'audit_logs','targets','workflows','workflow_versions','workflow_runs','workflow_steps',
         'lead_tags','notifications','smart_lists','devices','media'];
@@ -572,12 +575,11 @@ function mycrms_schema_self_check(): void {
         mycrms_activate();
     }
 }
-add_action('init','mycrms_schema_self_check',5);
 add_action('admin_init','mycrms_schema_self_check',5);
 add_action('plugins_loaded', function () {
     load_plugin_textdomain('mycrm-standalone', false, dirname(plugin_basename(__FILE__)) . '/languages');
     // Additive upgrade path: existing data is preserved; dbDelta adds new columns/tables only.
-    if (get_option('mycrms_version') !== MYCRMS_VERSION) { mycrms_activate(); }
+    // Activation/upgrade runs on admin_init only, never on every frontend request.
 });
 
 /* ---------------- Routing ---------------- */
@@ -895,7 +897,7 @@ function mycrms_shell_open(string $page): void {
         . '</div></div></div></header>';
     echo '<div class="content">';
     if (mycrms_level() === 1 && function_exists('mycrms_available_update')) {
-        $available = mycrms_available_update();
+        $available = mycrms_cached_update();
         if ($available && version_compare($available['version'], MYCRMS_VERSION, '>')) {
             $plugin_file = plugin_basename(MYCRMS_PATH . 'mycrm-standalone.php');
             $update_url = wp_nonce_url(admin_url('update.php?action=upgrade-plugin&plugin=' . urlencode($plugin_file)), 'upgrade-plugin_' . $plugin_file);
@@ -2576,7 +2578,7 @@ function mycrms_page_settings(): void {
         . '<button type="button" data-tab-button="whatsapp">WhatsApp</button>'
         . '<button type="button" data-tab-button="webhooks">Webhooks</button>'
         . '<button type="button" data-tab-button="advanced">Advanced</button></div>';
-    $available_update = function_exists('mycrms_available_update') ? mycrms_available_update() : null;
+    $available_update = function_exists('mycrms_cached_update') ? mycrms_cached_update() : null;
     echo '<section class="card update-section"><div><h2>Updates</h2><p class="muted">Current version: <strong>v' . esc_html(MYCRMS_VERSION) . '</strong>'
         . ($available_update && version_compare($available_update['version'], MYCRMS_VERSION, '>')
             ? ' · Update available: <strong>v' . esc_html($available_update['version']) . '</strong>' : ' · No newer release found.')
@@ -4798,7 +4800,7 @@ function mycrms_update_manifest(): ?array {
         if ($url === '' || $public_key === '' || !str_starts_with($url, 'https://')) { return null; }
         $cached = get_transient('mycrms_update_manifest');
         if (is_array($cached)) { return $cached; }
-        $response = wp_remote_get($url, ['timeout'=>10,'redirection'=>3,
+        $response = wp_remote_get($url, ['timeout'=>3,'redirection'=>2,
             'headers'=>['Accept'=>'application/json']]);
         if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) { return null; }
         $data = json_decode(wp_remote_retrieve_body($response), true);
@@ -4890,8 +4892,8 @@ function mycrms_github_release(): ?array {
         $cached = get_transient('mycrms_github_release');
         if (is_array($cached)) { return $cached; }
         $response = wp_remote_get('https://api.github.com/repos/' . $repo . '/releases/latest', [
-            'timeout'=>15,'headers'=>mycrms_github_headers()]);
-        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) { return null; }
+            'timeout'=>3,'headers'=>mycrms_github_headers()]);
+        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) { set_transient('mycrms_github_release', ['version'=>'0.0.0'], 30 * MINUTE_IN_SECONDS); return null; }
         $data = json_decode(wp_remote_retrieve_body($response), true);
         if (!is_array($data) || !empty($data['draft']) || !empty($data['prerelease'])) { return null; }
         $version = ltrim(sanitize_text_field((string) ($data['tag_name'] ?? '')), 'vV');
@@ -4905,7 +4907,7 @@ function mycrms_github_release(): ?array {
         if (!$zip || empty($zip['url'])) { return null; }
         $sha256 = '';
         if ($checksum && !empty($checksum['url'])) {
-            $sum_response = wp_remote_get($checksum['url'], ['timeout'=>15,
+            $sum_response = wp_remote_get($checksum['url'], ['timeout'=>3,
                 'headers'=>mycrms_github_headers('application/octet-stream')]);
             if (!is_wp_error($sum_response) && wp_remote_retrieve_response_code($sum_response) === 200
                 && preg_match('/\b[a-f0-9]{64}\b/i', wp_remote_retrieve_body($sum_response), $m)) {
@@ -4940,3 +4942,14 @@ add_action('admin_post_mycrms_check_updates', function () {
         ? 'Update available: v' . $update['version'] . '. Open WordPress Plugins and click Update Now.'
         : 'No newer MyCRM release found. Current version: v' . MYCRMS_VERSION . '.');
 });
+
+function mycrms_cached_update(): ?array {
+    try {
+        foreach (['mycrms_github_release','mycrms_update_manifest'] as $key) {
+            $cached = get_transient($key);
+            if (is_array($cached) && !empty($cached['version'])
+                && version_compare($cached['version'], MYCRMS_VERSION, '>')) { return $cached; }
+        }
+    } catch (Throwable $e) { error_log('MyCRM cached update check failed: ' . $e->getMessage()); }
+    return null;
+}
