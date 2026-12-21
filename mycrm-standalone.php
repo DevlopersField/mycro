@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.7.3
+ * Version: 1.7.4
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.7.3');
+define('MYCRMS_VERSION', '1.7.4');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -188,6 +188,7 @@ function mycrms_icon(string $name): string {
         'check'=>'<path d="M20 6 9 17l-5-5"/>',
         'menu'=>'<path d="M4 6h16M4 12h16M4 18h16"/>',
         'logout'=>'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
+        'chevron-left'=>'<path d="m15 18-6-6 6-6"/>',
         'chevron-down'=>'<path d="m6 9 6 6 6-6"/>',
         'bell'=>'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
         'message'=>'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
@@ -867,7 +868,7 @@ function mycrms_foot(): void {
 function mycrms_shell_open(string $page): void {
     $user = wp_get_current_user();
     echo '<div class="app"><aside class="sidebar"><div class="sidebar-head"><a class="logo" href="' . esc_url(mycrms_url()) . '">' . mycrms_logo_html() . '<span class="brand-name">' . esc_html(mycrms_app_name()) . '</span></a>'
-        . '<button class="icon-btn sidebar-toggle" type="button" aria-label="Collapse sidebar" aria-expanded="true">' . mycrms_icon('menu') . '</button></div><nav>';
+        . '<button class="icon-btn sidebar-toggle" type="button" aria-label="Collapse sidebar" aria-expanded="true">' . mycrms_icon('chevron-left') . '</button></div><nav>';
     foreach (mycrms_menu() as $item) {
         $active = ($page === $item[0]) ? ' active' : '';
         echo '<a class="nav-item' . $active . '" title="' . esc_attr($item[1]) . '"' . ($active ? ' aria-current="page"' : '') . ' href="' . esc_url(mycrms_url($item[0])) . '">' . mycrms_icon($item[2]) . '<span class="nav-label">' . esc_html($item[1]) . '</span></a>';
@@ -2648,10 +2649,7 @@ function mycrms_page_settings(): void {
     echo '<div class="full danger-zone" data-setting-tab="advanced"><h2>Danger Zone</h2><p class="muted">Only enable this if CRM data should be permanently deleted on uninstall.</p>'; echo '<label class="check full"><input type="checkbox" name="delete_data_on_uninstall" value="1"' . checked($s['delete_data_on_uninstall'], '1', false) . '> Delete all CRM data when the plugin is uninstalled (leave off to retain data)</label>';
     echo '</div><div class="full form-actions sticky-save"><button class="btn" type="submit">Save Settings</button></div></form>';
 
-    echo '<div class="grid-2"><form class="card" method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
-    echo '<input type="hidden" name="action" value="mycrms_check_updates">'; wp_nonce_field('mycrms_check_updates');
-    echo '<h2>Check for Updates</h2><p class="muted">Checks GitHub Releases first, then the signed manifest fallback.</p>';
-    echo '<button class="btn btn-ghost" type="submit">Check Update Now</button></form>';
+    echo '<div class="grid-2">';
     echo '<form class="card" method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
     echo '<input type="hidden" name="action" value="mycrms_whatsapp_test">'; wp_nonce_field('mycrms_whatsapp_test');
     echo '<h2>Test WhatsApp Connection</h2><p class="muted">This validates the saved Phone Number ID and token with Meta. It does not send a message.</p>';
@@ -4953,3 +4951,28 @@ function mycrms_cached_update(): ?array {
     } catch (Throwable $e) { error_log('MyCRM cached update check failed: ' . $e->getMessage()); }
     return null;
 }
+
+add_filter('site_transient_update_plugins', function ($transient) {
+    try {
+        if (!is_object($transient)) { $transient = new stdClass(); }
+        if (!isset($transient->response) || !is_array($transient->response)) { $transient->response = []; }
+        $manifest = mycrms_cached_update();
+        if (!$manifest && is_admin() && function_exists('get_current_screen')) {
+            $screen = get_current_screen();
+            if ($screen && $screen->id === 'plugins') { $manifest = mycrms_available_update(); }
+        }
+        if ($manifest && version_compare($manifest['version'], MYCRMS_VERSION, '>')) {
+            $file = plugin_basename(MYCRMS_PATH . 'mycrm-standalone.php');
+            $transient->response[$file] = (object) ['slug'=>'mycrm-standalone','plugin'=>$file,
+                'new_version'=>$manifest['version'],'url'=>'','package'=>$manifest['download_url']];
+            $transient->checked[$file] = MYCRMS_VERSION;
+        }
+    } catch (Throwable $e) { error_log('MyCRM update transient read failed: ' . $e->getMessage()); }
+    return $transient;
+});
+add_action('load-plugins.php', function () {
+    try {
+        if (!current_user_can('update_plugins')) { return; }
+        if (!get_transient('mycrms_github_release')) { mycrms_available_update(); }
+    } catch (Throwable $e) { error_log('MyCRM plugins page update check failed: ' . $e->getMessage()); }
+});

@@ -619,3 +619,6 @@ Date: 21 December 2026
 - Remote checks only on explicit Check for Updates / WP update transient, 3s timeout, negative cache.
 - Schema/activation check admin-only, version-gated, throttled. No frontend heavy work.
 - PHP/JS syntax pass.
+
+# MyCRM v1.7.4 QA
+- Plugins list + CRM Settings update injection. Sidebar arrow/sticky scroll. PHP/JS pass.

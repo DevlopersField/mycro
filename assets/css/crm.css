@@ -380,3 +380,22 @@ body.sidebar-collapsed .main{margin-left:0}
 .btn{width:auto;justify-self:start}.filters .btn{align-self:end}
 .form-grid .btn,.card>.btn{justify-self:start}
 @media(max-width:900px){body.sidebar-collapsed .sidebar{flex-basis:auto}}
+
+/* v1.7.4 sidebar arrow + independent scroll */
+.sidebar{height:100dvh;overflow-y:auto;overscroll-behavior:contain}
+.main{min-width:0}
+.sidebar-toggle .icon{transition:transform .18s ease}
+body.sidebar-collapsed .sidebar-toggle .icon{transform:rotate(180deg)}
+
+/* v1.7.4 QA final */
+.sidebar{display:flex;flex-direction:column}
+.sidebar nav{overflow-y:auto;min-height:0}
+.profile-footer{position:sticky;bottom:0;margin-top:auto;color:#fff;background:var(--sidebar-2)}
+.profile-footer a{color:#fff}.profile-footer small{color:#cfc8ff}
+.sidebar-toggle{width:36px;height:36px;flex:0 0 36px}
+input[type="checkbox"],input[type="radio"]{border-color:#98a2b3;background:#fff}
+input[type="checkbox"]:checked,input[type="radio"]:checked{background:var(--brand);border-color:var(--brand)}
+.filters{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));align-items:end}
+.filters label{gap:4px}.filters input,.filters select{min-height:42px}
+.kanban{flex-wrap:nowrap;overflow-x:auto}
+.table th{white-space:nowrap}
