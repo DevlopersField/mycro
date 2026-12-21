@@ -1,0 +1,122 @@
+=== MyCRM Standalone - Real Estate CRM ===
+Contributors: MyCRM
+Tags: crm, real estate, leads, whatsapp, follow-up
+Requires at least: 6.0
+Tested up to: 6.8
+Requires PHP: 8.0
+Stable tag: 1.7.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+A proper standalone frontend real-estate CRM at /crm/ for Broker and Developer teams.
+
+== Description ==
+
+MyCRM runs inside WordPress for users, database, and security, while daily work happens in a standalone frontend CRM at /crm/. It includes lead management, a real-estate funnel, bulk assignment, follow-ups, site visits, call records and recordings, WhatsApp Click-to-Chat, optional WhatsApp Business API connection, properties/projects, reports, team roles, CSV import, and a lead-capture webhook.
+
+V1 is a proper CRM with no AI runtime. No AI API key is required.
+
+== Installation ==
+
+This is a plugin, not a theme.
+
+1. Go to Plugins > Add New Plugin > Upload Plugin.
+2. Upload mycrm-standalone.zip and activate it.
+3. Open yoursite.com/crm/ and log in as an Administrator.
+4. Configure Business Type and WhatsApp in CRM Settings.
+5. Add the team from the CRM Team screen.
+
+== Frequently Asked Questions ==
+
+= Why does theme upload say style.css is missing? =
+The package is a plugin. Upload it under Plugins, not Appearance > Themes.
+
+= Is WhatsApp Business API required? =
+No. Click-to-Chat works immediately. The Business API connection is optional and requires Meta setup, a dedicated number, an access token, and an approved template.
+
+= Is data deleted on uninstall? =
+No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
+
+== Changelog ==
+
+= 1.7.0 =
+* Optional private one-click updates from an HTTPS signed release manifest, with RSA signature and ZIP SHA-256 verification before install. See UPDATE-MECHANISM.md.
+
+= 1.6.5 =
+* Final default display name is MyCRM, changeable anytime in Settings white-label branding.
+* Responsive and interaction QA polish for 360/390/768/1024/1280/1440 widths, hover and focus states.
+
+= 1.6.4 =
+* QA fixes: stage-history repair for Booked/Site Visit Done, same-stage guard, single-source WhatsApp consent, Call/WhatsApp disabled for opted-out leads, funnel conversion cap, source reconciliation, bell overdue badge, Settings tab filtering, IST fallback timezone, version in UI, and cleaner filters/detail/file controls.
+
+= 1.6.3 =
+* Default product display name changed to MyCRM. App Name remains white-label and changeable anytime in Settings.
+
+= 1.6.2 =
+* Default display name is MyCRM, white-label app name/logo in Settings.
+* Removed business-type tag under logo; added top profile dropdown, collapsible sidebar, integrated profile-footer logout, cleaner selects/date inputs/scrollbars, and unified SVG icons.
+
+= 1.6.1 =
+* P0 fatal hotfix: corrected preset if/else branch arguments, hardened node builder typing, and wrapped preset seeding/activation in Throwable guards so seeding can never fatal the site.
+
+= 1.6.0 =
+* UI/UX Minimal Pro: cleaner spacing, typography, cards, tables, forms, and mobile layout.
+* Free inline SVG charts: leads trend, source donut, calls per day, stage distribution, and source mix.
+* Booking checklist, visit feedback, lead archive, Pipeline undo, and CSV import preview.
+* Consent source/timestamp tracking. Existing automation engine remains stable; GHL-style expansion is Phase 3.
+
+= 1.5.3 =
+* Atomic stage transition with database verification and rollback on failure.
+* Dashboard overdue follow-ups now use the same pending follow-up records as the Follow-Ups screen; Today tab includes overdue items.
+* Timezone-safe display/input handling using the WordPress site timezone.
+* Three-state WhatsApp consent: unknown, opted in, opted out. Unknown is no longer treated as consent.
+
+= 1.5.2 =
+* P0 hotfix: schema self-check on init/admin verifies required tables/columns regardless of version option and repairs missing booked_at/site_visit_done columns.
+* Lead create/update, stage change, and bulk assignment now check database results and show the real error instead of false success.
+* Backfills booked/site-visit timestamps for existing stage records so Targets achieved counts reconcile.
+
+= 1.5.1 =
+* Property/project image galleries using WordPress media attachments: multiple upload, cover selection, reorder, alt text, delete, lightbox, and WhatsApp cover-photo sharing.
+* Developer logo, company branding logo, profile avatar replace/remove, and admin-set team avatars.
+* Image MIME/size validation, responsive WordPress sizes, lazy loading, drag-drop preview, and broken-image fallback.
+
+= 1.5.0 =
+* Automation Core: workflow engine, graph JSON v1, node registry, WP-Cron queue, retries, idempotency, quiet hours, frequency cap, goal exits, and loop protection.
+* Six preset draft workflows: assignment routing, rejected rescue, no-response chase, site visit reminders, follow-up SLA, welcome/nurture.
+* Node-list builder with validation, dry-run, publish/pause, version snapshots/revert, and run viewer.
+* Tags, smart lists, in-app notifications, round-robin/least-loaded routing with audit timeline.
+* Companion device foundation: pairing codes and REST APIs for heartbeat, call events, and recording completion.
+
+= 1.4.0 =
+* UI/UX Pro design system using free system assets only: design tokens, inline SVG icons, dark mode, toasts, and accessibility improvements.
+* Profile redesign with avatar upload/initials fallback, stat tiles, tabs, password strength/show-hide, and notification switches.
+* Dashboard KPI icons/delta/sparkline, funnel conversion, target empty states, Pipeline card/color/empty-state improvements.
+* Reports overflow fix, Call Reports KPI/donut/connect-rate bars, Leads sorting/labels/BHK/bulk state.
+* Settings masked secrets with reveal/copy, template preview/count, unsaved indicator, sticky save, and danger zone.
+* Mobile bottom navigation with More sheet, Add Lead FAB, labeled table cards, and 44px touch targets.
+
+= 1.3.1 =
+* Fix: fatal error on activation/upgrade when rewrite rules were registered before WordPress initialized $wp_rewrite. Rewrite flush is now deferred to init.
+
+= 1.3.0 =
+* Profile for all roles with confirmed email change, secure password change, notification preferences, and month stats.
+* Designations and server-enforced Caller/Telecaller/Pre-Sales restrictions.
+* Monthly user/team targets, dashboard progress, leaderboard, and target achievement reporting.
+* Call Reports filters, per-caller summary, disposition breakdown, pagination, and CSV exports.
+* P1 fixes for KPI deep links/counts, Pipeline limits/dialogs, report filters/conversion, follow-up WhatsApp/counts, Site Visit opt-out, and mobile active navigation.
+
+= 1.2.0 =
+* Security hardening: role isolation, Channel Partner read-only workflow, Manager user-management limits, login rate limiting, flash notices, upload validation, audit log, privacy headers.
+* WhatsApp: business number, four Click-to-Chat templates, opt-in/out handling, optional Business API connection test, approved-template sending, signed webhook handling.
+* UI/UX: pagination, mobile card tables, focus states, bulk-action feedback, Kanban drag feedback.
+* Added uninstall safeguard, WordPress readme, and QA report.
+
+= 1.1.1 =
+* English-only plugin UI, README, and test checklist.
+
+= 1.1.0 =
+* Removed AI runtime from V1.
+
+= 1.0.0 =
+* Initial standalone frontend CRM.
