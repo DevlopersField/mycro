@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.7.1
+ * Version: 1.7.2
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.7.1');
+define('MYCRMS_VERSION', '1.7.2');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -877,7 +877,7 @@ function mycrms_shell_open(string $page): void {
         . '<input id="global-search" type="search" name="s" placeholder="Search name, phone, city…" value="'
         . esc_attr(mycrms_request_text($_GET, 's')) . '"></form>';
     global $wpdb;
-    $unread = mycrms_overdue_followup_count() + (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM ' . mycrms_table('notifications')
+    $unread = (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM ' . mycrms_table('notifications')
         . ' WHERE user_id=%d AND is_read=0', get_current_user_id()));
     echo '<div class="top-actions"><a class="icon-btn" href="' . esc_url(mycrms_url('notifications'))
         . '" aria-label="Notifications (' . $unread . ' unread)">' . mycrms_icon('bell')
@@ -894,6 +894,16 @@ function mycrms_shell_open(string $page): void {
         . '<a role="menuitem" href="' . esc_url(wp_logout_url(mycrms_url('login'))) . '">' . mycrms_icon('logout') . 'Logout</a>'
         . '</div></div></div></header>';
     echo '<div class="content">';
+    if (mycrms_level() === 1 && function_exists('mycrms_available_update')) {
+        $available = mycrms_available_update();
+        if ($available && version_compare($available['version'], MYCRMS_VERSION, '>')) {
+            $plugin_file = plugin_basename(MYCRMS_PATH . 'mycrm-standalone.php');
+            $update_url = wp_nonce_url(admin_url('update.php?action=upgrade-plugin&plugin=' . urlencode($plugin_file)), 'upgrade-plugin_' . $plugin_file);
+            echo '<div class="update-banner"><div><strong>Update available: v' . esc_html($available['version']) . '</strong>'
+                . '<small>Current version v' . esc_html(MYCRMS_VERSION) . '. Backup first, then update.</small></div>'
+                . '<a class="btn" href="' . esc_url($update_url) . '">Update Now</a></div>';
+        }
+    }
     mycrms_render_flash();
 }
 function mycrms_shell_close(): void {
@@ -2003,20 +2013,19 @@ function mycrms_page_followups(): void {
     elseif ($tab === 'upcoming') { $cond = 'f.due_at > %s'; $extra = [$now]; }
     else { $cond = '1=1'; }
     $sql = 'SELECT f.*, l.name lead_name, l.phone, l.whatsapp, l.whatsapp_opt_in, l.whatsapp_consent_status, l.stage FROM ' . mycrms_table('followups') . ' f JOIN '
-        . mycrms_table('leads') . " l ON l.id=f.lead_id WHERE $where AND f.status='pending' AND $cond ORDER BY f.due_at ASC LIMIT 200";
+        . mycrms_table('leads') . " l ON l.id=f.lead_id WHERE $where AND f.status='pending' AND l.stage NOT IN ('booked','rejected','junk') AND $cond ORDER BY f.due_at ASC LIMIT 200";
     $rows = $wpdb->get_results($wpdb->prepare($sql, array_merge($args, $extra)));
     $user_filter = (int) ($_GET['user_id'] ?? 0);
     if ($user_filter > 0 && mycrms_level() <= 2) {
         $sql = str_replace("f.status='pending'", "f.status='pending' AND f.user_id=%d", $sql);
-        $args[] = $user_filter;
-        $rows = $wpdb->get_results($wpdb->prepare($sql, array_merge($args, $extra)));
+        $rows = $wpdb->get_results($wpdb->prepare($sql, array_merge($args, [$user_filter], $extra)));
     }
     $tab_counts = [];
     foreach (['today'=>"f.due_at<'" . esc_sql(date('Y-m-d',strtotime($today . ' +1 day')) . ' 00:00:00') . "'", 'overdue'=>"f.due_at<'" . esc_sql($now) . "'",
         'upcoming'=>"f.due_at>'" . esc_sql($now) . "'", 'all'=>'1=1'] as $k => $c) {
         [$cw, $ca] = mycrms_scope_where('l');
         $csql = 'SELECT COUNT(*) FROM ' . mycrms_table('followups') . ' f JOIN ' . mycrms_table('leads')
-            . " l ON l.id=f.lead_id WHERE $cw AND f.status='pending' AND $c";
+            . " l ON l.id=f.lead_id WHERE $cw AND f.status='pending' AND l.stage NOT IN ('booked','rejected','junk') AND $c";
         $tab_counts[$k] = (int) $wpdb->get_var($ca ? $wpdb->prepare($csql, $ca) : $csql);
     }
     echo '<h1>Follow-Ups</h1><div class="tabs">';
@@ -2566,8 +2575,20 @@ function mycrms_page_settings(): void {
         . '<button type="button" class="active" data-tab-button="general">General</button>'
         . '<button type="button" data-tab-button="whatsapp">WhatsApp</button>'
         . '<button type="button" data-tab-button="webhooks">Webhooks</button>'
-        . '<button type="button" data-tab-button="advanced">Advanced</button></div>'
-        . '<form class="card form-grid" method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
+        . '<button type="button" data-tab-button="advanced">Advanced</button></div>';
+    $available_update = function_exists('mycrms_available_update') ? mycrms_available_update() : null;
+    echo '<section class="card update-section"><div><h2>Updates</h2><p class="muted">Current version: <strong>v' . esc_html(MYCRMS_VERSION) . '</strong>'
+        . ($available_update && version_compare($available_update['version'], MYCRMS_VERSION, '>')
+            ? ' · Update available: <strong>v' . esc_html($available_update['version']) . '</strong>' : ' · No newer release found.')
+        . '</p></div><div class="row-actions"><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">'
+        . '<input type="hidden" name="action" value="mycrms_check_updates">';
+    wp_nonce_field('mycrms_check_updates');
+    echo '<button class="btn btn-ghost" type="submit">Check for Updates</button></form>';
+    if ($available_update && version_compare($available_update['version'], MYCRMS_VERSION, '>')) {
+        $plugin_file = plugin_basename(MYCRMS_PATH . 'mycrm-standalone.php');
+        echo '<a class="btn" href="' . esc_url(wp_nonce_url(admin_url('update.php?action=upgrade-plugin&plugin=' . urlencode($plugin_file)), 'upgrade-plugin_' . $plugin_file)) . '">Update Now</a>';
+    }
+    echo '</div></section><form class="card form-grid" method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
     echo '<input type="hidden" name="action" value="mycrms_save_settings">'; wp_nonce_field('mycrms_save_settings');
     echo '<div class="full" data-setting-tab="general"><h2>Company Branding</h2><label>App Name<input name="app_name" maxlength="60" value="' . esc_attr($s['app_name'] ?? 'MyCRM') . '"><small>White-label name shown in sidebar, login, browser title, and emails.</small></label>' . mycrms_logo_html()
         . '<label>Company Logo<input type="file" name="company_logo" accept="image/*" data-image-preview>'
@@ -2583,25 +2604,25 @@ function mycrms_page_settings(): void {
     if ($s['whatsapp_last_tested_at']) { echo ' <span class="muted">Last tested: ' . esc_html(mycrms_dt($s['whatsapp_last_tested_at'])) . '</span>'; }
     echo '</p><h3>Mode A — Click-to-Chat (active now)</h3>';
     echo '<p class="muted">Buttons open WhatsApp with a prefilled message. Placeholders: {name}, {property}, {business_number}.</p></div>';
-    echo '<label data-setting-tab=\"whatsapp\">Business WhatsApp Number<input name="whatsapp_business_number" inputmode="tel" value="' . esc_attr($s['whatsapp_business_number']) . '" placeholder="+91 98765 43210"></label>';
-    echo '<label data-setting-tab=\"whatsapp\">Default Template<textarea name="whatsapp_template" rows="2" data-template-preview="preview-whatsapp_template">' . esc_textarea($s['whatsapp_template']) . '</textarea><span class=\"template-meta\" id=\"preview-whatsapp_template\"></span></label>';
-    echo '<label data-setting-tab=\"whatsapp\">Welcome Template<textarea name="whatsapp_welcome_template" rows="2" data-template-preview="preview-whatsapp_welcome_template">' . esc_textarea($s['whatsapp_welcome_template']) . '</textarea><span class=\"template-meta\" id=\"preview-whatsapp_welcome_template\"></span></label>';
-    echo '<label data-setting-tab=\"whatsapp\">Follow-up Template<textarea name="whatsapp_followup_template" rows="2" data-template-preview="preview-whatsapp_followup_template">' . esc_textarea($s['whatsapp_followup_template']) . '</textarea><span class=\"template-meta\" id=\"preview-whatsapp_followup_template\"></span></label>';
-    echo '<label data-setting-tab=\"whatsapp\">Site Visit Template<textarea name="whatsapp_site_visit_template" rows="2" data-template-preview="preview-whatsapp_site_visit_template">' . esc_textarea($s['whatsapp_site_visit_template']) . '</textarea><span class=\"template-meta\" id=\"preview-whatsapp_site_visit_template\"></span></label>';
-    echo '<label data-setting-tab=\"whatsapp\">Property Share Template<textarea name="whatsapp_property_template" rows="2" data-template-preview="preview-whatsapp_property_template">' . esc_textarea($s['whatsapp_property_template']) . '</textarea><span class=\"template-meta\" id=\"preview-whatsapp_property_template\"></span></label>';
+    echo '<label data-setting-tab="whatsapp">Business WhatsApp Number<input name="whatsapp_business_number" inputmode="tel" value="' . esc_attr($s['whatsapp_business_number']) . '" placeholder="+91 98765 43210"></label>';
+    echo '<label data-setting-tab="whatsapp">Default Template<textarea name="whatsapp_template" rows="2" data-template-preview="preview-whatsapp_template">' . esc_textarea($s['whatsapp_template']) . '</textarea><span class=\"template-meta\" id=\"preview-whatsapp_template\"></span></label>';
+    echo '<label data-setting-tab="whatsapp">Welcome Template<textarea name="whatsapp_welcome_template" rows="2" data-template-preview="preview-whatsapp_welcome_template">' . esc_textarea($s['whatsapp_welcome_template']) . '</textarea><span class=\"template-meta\" id=\"preview-whatsapp_welcome_template\"></span></label>';
+    echo '<label data-setting-tab="whatsapp">Follow-up Template<textarea name="whatsapp_followup_template" rows="2" data-template-preview="preview-whatsapp_followup_template">' . esc_textarea($s['whatsapp_followup_template']) . '</textarea><span class=\"template-meta\" id=\"preview-whatsapp_followup_template\"></span></label>';
+    echo '<label data-setting-tab="whatsapp">Site Visit Template<textarea name="whatsapp_site_visit_template" rows="2" data-template-preview="preview-whatsapp_site_visit_template">' . esc_textarea($s['whatsapp_site_visit_template']) . '</textarea><span class=\"template-meta\" id=\"preview-whatsapp_site_visit_template\"></span></label>';
+    echo '<label data-setting-tab="whatsapp">Property Share Template<textarea name="whatsapp_property_template" rows="2" data-template-preview="preview-whatsapp_property_template">' . esc_textarea($s['whatsapp_property_template']) . '</textarea><span class=\"template-meta\" id=\"preview-whatsapp_property_template\"></span></label>';
 
     echo '<div class="full settings-section" data-setting-tab="whatsapp"><h3>Mode B — WhatsApp Business API (optional connection)</h3>';
     echo '<p class="muted">To go live you need a Meta developer app, a WhatsApp Business Account, a dedicated phone number registered to the Cloud API, a permanent access token, and an approved message template. Business verification may be required by Meta. Saving credentials does not send any message.</p>';
     echo '<p class="muted">For stronger security, define <code>MYCRM_WHATSAPP_ACCESS_TOKEN</code>, <code>MYCRM_WHATSAPP_APP_SECRET</code>, and <code>MYCRM_WHATSAPP_VERIFY_TOKEN</code> in wp-config.php instead of storing secrets in the database.</p></div>';
-    echo '<label data-setting-tab=\"whatsapp\">Phone Number ID<input name="whatsapp_phone_number_id" inputmode="numeric" value="' . esc_attr($s['whatsapp_phone_number_id']) . '" autocomplete="off"></label>';
-    echo '<label data-setting-tab=\"whatsapp\">WhatsApp Business Account ID<input name="whatsapp_business_account_id" inputmode="numeric" value="' . esc_attr($s['whatsapp_business_account_id']) . '" autocomplete="off"></label>';
+    echo '<label data-setting-tab="whatsapp">Phone Number ID<input name="whatsapp_phone_number_id" inputmode="numeric" value="' . esc_attr($s['whatsapp_phone_number_id']) . '" autocomplete="off"></label>';
+    echo '<label data-setting-tab="whatsapp">WhatsApp Business Account ID<input name="whatsapp_business_account_id" inputmode="numeric" value="' . esc_attr($s['whatsapp_business_account_id']) . '" autocomplete="off"></label>';
     $token_saved = mycrms_whatsapp_token() !== '';
-    echo '<label data-setting-tab=\"whatsapp\">Access Token<input type="password" name="whatsapp_access_token" value="" placeholder="' . esc_attr($token_saved ? 'Saved — leave blank to keep' : 'Paste token') . '" autocomplete="new-password"></label>';
+    echo '<label data-setting-tab="whatsapp">Access Token<input type="password" name="whatsapp_access_token" value="" placeholder="' . esc_attr($token_saved ? 'Saved — leave blank to keep' : 'Paste token') . '" autocomplete="new-password"></label>';
     $secret_saved = mycrms_whatsapp_app_secret() !== '';
-    echo '<label data-setting-tab=\"whatsapp\">App Secret<input type="password" name="whatsapp_app_secret" value="" placeholder="' . esc_attr($secret_saved ? 'Saved — leave blank to keep' : 'Paste app secret') . '" autocomplete="new-password"></label>';
-    echo '<label data-setting-tab=\"whatsapp\">Webhook Verify Token<input type="password" name="whatsapp_verify_token" value="" placeholder="' . esc_attr(mycrms_whatsapp_verify_token() ? 'Saved — leave blank to keep' : 'Create a verify token') . '" autocomplete="new-password"></label>';
-    echo '<label data-setting-tab=\"whatsapp\">Approved Template Name<input name="whatsapp_template_name" value="' . esc_attr($s['whatsapp_template_name']) . '"></label>';
-    echo '<label data-setting-tab=\"whatsapp\">Template Language<input name="whatsapp_template_language" value="' . esc_attr($s['whatsapp_template_language']) . '" placeholder="en_US"></label>';
+    echo '<label data-setting-tab="whatsapp">App Secret<input type="password" name="whatsapp_app_secret" value="" placeholder="' . esc_attr($secret_saved ? 'Saved — leave blank to keep' : 'Paste app secret') . '" autocomplete="new-password"></label>';
+    echo '<label data-setting-tab="whatsapp">Webhook Verify Token<input type="password" name="whatsapp_verify_token" value="" placeholder="' . esc_attr(mycrms_whatsapp_verify_token() ? 'Saved — leave blank to keep' : 'Create a verify token') . '" autocomplete="new-password"></label>';
+    echo '<label data-setting-tab="whatsapp">Approved Template Name<input name="whatsapp_template_name" value="' . esc_attr($s['whatsapp_template_name']) . '"></label>';
+    echo '<label data-setting-tab="whatsapp">Template Language<input name="whatsapp_template_language" value="' . esc_attr($s['whatsapp_template_language']) . '" placeholder="en_US"></label>';
     echo '<label class="check" data-setting-tab="whatsapp"><input type="checkbox" name="clear_whatsapp_secrets" value="1"> Clear saved WhatsApp token and app secret</label>';
     echo '<div class="full" data-setting-tab="whatsapp"><p><strong>Meta webhook callback URL</strong></p><pre>' . esc_html(rest_url('mycrm/v1/whatsapp/webhook')) . '</pre>';
     echo '<p class="muted">Paste this URL and your verify token in Meta App Dashboard → WhatsApp → Configuration. Subscribe to messages and message status updates.</p></div>';

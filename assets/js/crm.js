@@ -15,7 +15,7 @@
       var btn=form.querySelector('button[type="submit"],input[type="submit"]');
       if(btn&&!form.hasAttribute('data-no-loading')){btn.classList.add('is-loading');btn.disabled=true;}
     });
-    form.addEventListener('input',function(){form.dataset.dirty='1';
+    form.addEventListener('input',function(e){if(!e.isTrusted)return;form.dataset.dirty='1';
       var note=document.getElementById('unsaved-note');if(note)note.hidden=false;});
   });
   window.addEventListener('beforeunload',function(e){

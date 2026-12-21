@@ -348,3 +348,35 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 @media(max-width:768px){.topbar{gap:8px}.top-user .profile-meta{display:none}.page-head{align-items:flex-start;flex-direction:column}.filters{grid-template-columns:1fr 1fr}}
 @media(max-width:390px){.main{padding-inline:12px}.filters{grid-template-columns:1fr}.btn{padding-inline:12px}.kpi-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:360px){.kpi-grid{grid-template-columns:1fr}.top-search{display:none}.page-head h1{font-size:23px}}
+
+/* v1.7.2 sticky shell + clean controls */
+.sidebar{position:sticky;top:0;height:100vh;overflow-y:auto}
+.topbar{position:sticky;top:0;z-index:50;backdrop-filter:blur(10px)}
+.update-banner,.update-section{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:16px;border:1px solid var(--brand);background:var(--brand-soft);border-radius:16px;padding:16px}
+.update-banner small{display:block;color:var(--muted);margin-top:3px}
+.top-search{display:flex;align-items:center;gap:8px;background:var(--surface-muted);border:1px solid var(--border);border-radius:999px;padding:4px 14px;min-width:min(420px,45vw)}
+.top-search input{border:0;background:transparent;box-shadow:none;min-height:38px;width:100%}
+.filters{padding:16px}
+.filters label{display:flex;flex-direction:column;gap:6px;font-weight:600}
+.filters input,.filters select{width:100%}
+label{display:block}
+input:not([type="checkbox"]):not([type="radio"]),select,textarea{width:100%;box-sizing:border-box}
+input[type="checkbox"],input[type="radio"]{appearance:none;-webkit-appearance:none;width:20px;height:20px;flex:0 0 20px;border:2px solid var(--border);background:var(--surface);display:inline-grid;place-content:center;cursor:pointer;vertical-align:middle;margin:0 8px 0 0}
+input[type="checkbox"]{border-radius:6px}input[type="radio"]{border-radius:50%}
+input[type="checkbox"]:checked,input[type="radio"]:checked{background:var(--brand);border-color:var(--brand)}
+input[type="checkbox"]:checked::after{content:"";width:10px;height:6px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translateY(-1px)}
+input[type="radio"]:checked::after{content:"";width:8px;height:8px;border-radius:50%;background:#fff}
+.check{display:flex;align-items:center;gap:4px;min-height:44px}
+@media(max-width:900px){.sidebar{position:fixed}.update-banner,.update-section{flex-direction:column;align-items:flex-start}}
+
+/* v1.7.2 QA fixes */
+.sidebar{overflow-x:hidden}.profile-footer{overflow:hidden}.side-profile{min-width:0}.profile-meta{min-width:0}
+.profile-meta strong,.profile-meta small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
+body.sidebar-collapsed .sidebar{flex-basis:76px}
+body.sidebar-collapsed .main{margin-left:0}
+.switch{width:auto!important}.switch input{position:absolute;opacity:0;width:1px!important;height:1px!important}
+.switch-track{width:44px;height:24px;flex:0 0 44px}
+.filters{padding:12px;gap:10px}.filters label{font-size:13px}
+.btn{width:auto;justify-self:start}.filters .btn{align-self:end}
+.form-grid .btn,.card>.btn{justify-self:start}
+@media(max-width:900px){body.sidebar-collapsed .sidebar{flex-basis:auto}}

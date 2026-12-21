@@ -608,3 +608,8 @@ Date: 21 December 2026
 - Optional `.sha256` release asset verification; signed-manifest fallback retained.
 - PHP syntax: **Pass**. JavaScript syntax: **Pass**. Static assertions: **9/9 Pass**.
 - Live test: install v1.7.1 once manually, save token, publish a newer test release, update from Plugins.
+
+# MyCRM v1.7.2 QA
+- Visible Updates section + banner + Update Now. No silent auto-update.
+- Sticky sidebar/topbar; cleaner search/filters/forms/checkbox/radio.
+- PHP/JS syntax pass; static checks 5/5.
