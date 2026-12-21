@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.7.0
+ * Version: 1.7.1
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.7.0');
+define('MYCRMS_VERSION', '1.7.1');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -74,7 +74,7 @@ function mycrms_settings(): array {
         'whatsapp_template_name'=>'hello_world','whatsapp_template_language'=>'en_US',
         'whatsapp_connection_status'=>'not_connected','whatsapp_display_number'=>'',
         'whatsapp_last_tested_at'=>'','delete_data_on_uninstall'=>'0',
-        'webhook_key'=>'','daily_report_email'=>'0','update_manifest_url'=>'','update_public_key'=>''];
+        'webhook_key'=>'','daily_report_email'=>'0','update_manifest_url'=>'','update_public_key'=>'','github_repo'=>'DevlopersField/mycro','github_token'=>''];
     // Only current settings are returned; legacy keys from older builds are ignored.
     return array_intersect_key(wp_parse_args((array) get_option('mycrm_settings', []), $defaults), $defaults);
 }
@@ -2616,6 +2616,9 @@ function mycrms_page_settings(): void {
         . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="webhook-key">Copy</button></span></label></div>';
     echo '<div class="full" data-setting-tab="advanced"><h2>Private One-Click Updates</h2>'
         . '<p class="muted">Optional. Configure an HTTPS release manifest and RSA public key. Updates appear in WordPress Plugins only when the manifest signature and ZIP SHA-256 verify. Keep the previous ZIP and a site backup for rollback.</p>'
+        . '<label>GitHub Repository<input name="github_repo" value="' . esc_attr($s['github_repo'] ?? 'DevlopersField/mycro') . '"></label>'
+        . '<label>GitHub Token (private repo)<input type="password" name="github_token" value="" placeholder="' . esc_attr(!empty($s['github_token']) ? 'Saved — leave blank to keep' : 'Fine-grained token, Contents read-only') . '" autocomplete="new-password"></label>'
+        . '<label class="check"><input type="checkbox" name="clear_github_token" value="1"> Clear saved GitHub token</label>'
         . '<label>Release Manifest URL<input type="url" name="update_manifest_url" placeholder="https://example.com/mycrm/manifest.json" value="' . esc_attr($s['update_manifest_url'] ?? '') . '"></label>'
         . '<label>Update Public Key<textarea name="update_public_key" rows="5" placeholder="-----BEGIN PUBLIC KEY-----">' . esc_textarea($s['update_public_key'] ?? '') . '</textarea></label>'
         . '<p class="muted">Current version: ' . esc_html(MYCRMS_VERSION) . ' · Previous version: ' . esc_html((string) get_option('mycrms_previous_version','—')) . '</p></div>';
@@ -2623,6 +2626,10 @@ function mycrms_page_settings(): void {
     echo '</div><div class="full form-actions sticky-save"><button class="btn" type="submit">Save Settings</button></div></form>';
 
     echo '<div class="grid-2"><form class="card" method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
+    echo '<input type="hidden" name="action" value="mycrms_check_updates">'; wp_nonce_field('mycrms_check_updates');
+    echo '<h2>Check for Updates</h2><p class="muted">Checks GitHub Releases first, then the signed manifest fallback.</p>';
+    echo '<button class="btn btn-ghost" type="submit">Check Update Now</button></form>';
+    echo '<form class="card" method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
     echo '<input type="hidden" name="action" value="mycrms_whatsapp_test">'; wp_nonce_field('mycrms_whatsapp_test');
     echo '<h2>Test WhatsApp Connection</h2><p class="muted">This validates the saved Phone Number ID and token with Meta. It does not send a message.</p>';
     echo '<button class="btn btn-ghost" type="submit">Test Connection</button></form>';
@@ -3251,7 +3258,13 @@ add_action('admin_post_mycrms_save_settings', function () {
     $manifest_url = esc_url_raw(mycrms_request_text($_POST, 'update_manifest_url'));
     $s['update_manifest_url'] = str_starts_with($manifest_url, 'https://') ? $manifest_url : '';
     $s['update_public_key'] = substr(sanitize_textarea_field(wp_unslash($_POST['update_public_key'] ?? '')), 0, 4000);
+    $repo = mycrms_request_text($_POST, 'github_repo', 'DevlopersField/mycro');
+    $s['github_repo'] = preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', $repo) ? $repo : 'DevlopersField/mycro';
+    if (!empty($_POST['clear_github_token'])) { $s['github_token'] = ''; }
+    $github_token = trim((string) wp_unslash($_POST['github_token'] ?? ''));
+    if ($github_token !== '') { $s['github_token'] = substr($github_token, 0, 500); }
     delete_transient('mycrms_update_manifest');
+    delete_transient('mycrms_github_release');
     $s['delete_data_on_uninstall'] = !empty($_POST['delete_data_on_uninstall']) ? '1' : '0';
     update_option('mycrm_settings', $s);
     if (!empty($_POST['remove_company_logo'])) {
@@ -4793,7 +4806,7 @@ function mycrms_update_manifest(): ?array {
 add_filter('pre_set_site_transient_update_plugins', function ($transient) {
     try {
         if (!is_object($transient)) { return $transient; }
-        $manifest = mycrms_update_manifest();
+        $manifest = mycrms_available_update();
         if (!$manifest || !version_compare($manifest['version'], MYCRMS_VERSION, '>')) { return $transient; }
         $file = plugin_basename(MYCRMS_PATH . 'mycrm-standalone.php');
         $transient->response[$file] = (object) [
@@ -4805,7 +4818,7 @@ add_filter('pre_set_site_transient_update_plugins', function ($transient) {
 add_filter('plugins_api', function ($result, $action, $args) {
     try {
         if ($action !== 'plugin_information' || ($args->slug ?? '') !== 'mycrm-standalone') { return $result; }
-        $manifest = mycrms_update_manifest();
+        $manifest = mycrms_available_update();
         if (!$manifest) { return $result; }
         return (object) ['name'=>mycrms_app_name(),'slug'=>'mycrm-standalone',
             'version'=>$manifest['version'],'author'=>'MyCRM',
@@ -4815,12 +4828,23 @@ add_filter('plugins_api', function ($result, $action, $args) {
 }, 10, 3);
 add_filter('upgrader_pre_download', function ($reply, $package, $upgrader, $hook_extra) {
     try {
-        $manifest = mycrms_update_manifest();
+        $manifest = mycrms_available_update();
         if (!$manifest || $package !== $manifest['download_url']) { return $reply; }
         if (!function_exists('download_url')) { require_once ABSPATH . 'wp-admin/includes/file.php'; }
-        $file = download_url($package, 60);
+        if (($manifest['source'] ?? '') === 'github') {
+            $tmp = wp_tempnam('mycrm-update.zip');
+            $response = wp_remote_get($package, ['timeout'=>60,'stream'=>true,'filename'=>$tmp,
+                'headers'=>mycrms_github_headers('application/octet-stream')]);
+            if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
+                @unlink($tmp);
+                return new WP_Error('mycrms_github_download', 'GitHub release download failed. Check the token and release asset.');
+            }
+            $file = $tmp;
+        } else {
+            $file = download_url($package, 60);
+        }
         if (is_wp_error($file)) { return $file; }
-        if (!hash_equals($manifest['sha256'], hash_file('sha256', $file))) {
+        if (!empty($manifest['sha256']) && !hash_equals($manifest['sha256'], hash_file('sha256', $file))) {
             @unlink($file);
             return new WP_Error('mycrms_checksum', 'MyCRM update checksum verification failed. Update stopped.');
         }
@@ -4830,3 +4854,68 @@ add_filter('upgrader_pre_download', function ($reply, $package, $upgrader, $hook
         return new WP_Error('mycrms_update', 'MyCRM update verification failed. Update stopped.');
     }
 }, 10, 4);
+
+/* ---------------- GitHub private release updater v1.7.1 ---------------- */
+function mycrms_github_headers(string $accept = 'application/vnd.github+json'): array {
+    $token = trim((string) (mycrms_settings()['github_token'] ?? ''));
+    $headers = ['Accept'=>$accept,'X-GitHub-Api-Version'=>'2022-11-28','User-Agent'=>'MyCRM-Updater'];
+    if ($token !== '') { $headers['Authorization'] = 'Bearer ' . $token; }
+    return $headers;
+}
+function mycrms_github_release(): ?array {
+    try {
+        $repo = trim((string) (mycrms_settings()['github_repo'] ?? 'DevlopersField/mycro'));
+        if (!preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', $repo)) { return null; }
+        $cached = get_transient('mycrms_github_release');
+        if (is_array($cached)) { return $cached; }
+        $response = wp_remote_get('https://api.github.com/repos/' . $repo . '/releases/latest', [
+            'timeout'=>15,'headers'=>mycrms_github_headers()]);
+        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) { return null; }
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+        if (!is_array($data) || !empty($data['draft']) || !empty($data['prerelease'])) { return null; }
+        $version = ltrim(sanitize_text_field((string) ($data['tag_name'] ?? '')), 'vV');
+        if (!preg_match('/^\d+\.\d+\.\d+$/', $version)) { return null; }
+        $zip = null; $checksum = null;
+        foreach ((array) ($data['assets'] ?? []) as $asset) {
+            $name = strtolower((string) ($asset['name'] ?? ''));
+            if (str_ends_with($name, '.zip')) { $zip = $asset; }
+            if (str_ends_with($name, '.sha256')) { $checksum = $asset; }
+        }
+        if (!$zip || empty($zip['url'])) { return null; }
+        $sha256 = '';
+        if ($checksum && !empty($checksum['url'])) {
+            $sum_response = wp_remote_get($checksum['url'], ['timeout'=>15,
+                'headers'=>mycrms_github_headers('application/octet-stream')]);
+            if (!is_wp_error($sum_response) && wp_remote_retrieve_response_code($sum_response) === 200
+                && preg_match('/\b[a-f0-9]{64}\b/i', wp_remote_retrieve_body($sum_response), $m)) {
+                $sha256 = strtolower($m[0]);
+            }
+        }
+        $release = ['version'=>$version,'download_url'=>esc_url_raw($zip['url']),
+            'sha256'=>$sha256,'changelog'=>sanitize_textarea_field((string) ($data['body'] ?? '')),
+            'source'=>'github'];
+        set_transient('mycrms_github_release', $release, 6 * HOUR_IN_SECONDS);
+        return $release;
+    } catch (Throwable $e) {
+        error_log('MyCRM GitHub update check failed: ' . $e->getMessage());
+        return null;
+    }
+}
+function mycrms_available_update(): ?array {
+    $github = mycrms_github_release();
+    if ($github && version_compare($github['version'], MYCRMS_VERSION, '>')) { return $github; }
+    $manifest = mycrms_update_manifest();
+    if ($manifest) { $manifest['source'] = 'manifest'; }
+    return $manifest;
+}
+add_action('admin_post_mycrms_check_updates', function () {
+    mycrms_check_nonce('mycrms_check_updates');
+    if (mycrms_level() !== 1) { wp_die('Owner only.'); }
+    delete_transient('mycrms_github_release');
+    delete_transient('mycrms_update_manifest');
+    delete_site_transient('update_plugins');
+    $update = mycrms_available_update();
+    mycrms_notice_redirect('settings', $update && version_compare($update['version'], MYCRMS_VERSION, '>')
+        ? 'Update available: v' . $update['version'] . '. Open WordPress Plugins and click Update Now.'
+        : 'No newer MyCRM release found. Current version: v' . MYCRMS_VERSION . '.');
+});

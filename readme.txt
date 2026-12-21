@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.7.0
+Stable tag: 1.7.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,9 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.7.1 =
+* GitHub Releases updater for private repository DevlopersField/mycro with masked token, Check Update Now, authenticated ZIP asset download, optional SHA-256 asset, and signed-manifest fallback.
 
 = 1.7.0 =
 * Optional private one-click updates from an HTTPS signed release manifest, with RSA signature and ZIP SHA-256 verification before install. See UPDATE-MECHANISM.md.

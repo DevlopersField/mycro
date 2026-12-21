@@ -594,3 +594,17 @@ Date: 21 December 2026
 - Previous version recorded; rollback requires previous ZIP/site backup.
 - PHP syntax: **Pass**. JavaScript syntax: **Pass**. Static assertions: **9/9 Pass**.
 - Live update test requires a real HTTPS manifest, signed test release, and staging backup.
+
+---
+
+# MyCRM QA Report — v1.7.1 GitHub Private Release Updater
+
+Date: 21 December 2026
+
+- Repository prefilled: `DevlopersField/mycro`.
+- Masked GitHub token field; blank keeps saved token; clear option included.
+- Check Update Now clears update caches and reports the latest release.
+- WordPress update transient integration with authenticated GitHub ZIP asset download.
+- Optional `.sha256` release asset verification; signed-manifest fallback retained.
+- PHP syntax: **Pass**. JavaScript syntax: **Pass**. Static assertions: **9/9 Pass**.
+- Live test: install v1.7.1 once manually, save token, publish a newer test release, update from Plugins.

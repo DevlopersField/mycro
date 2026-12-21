@@ -56,3 +56,17 @@ Paste only the public key into MyCRM Settings. Never upload or share the private
 Before updating, keep the previous ZIP and a full site/database backup. If a release fails QA,
 re-upload the previous ZIP through **Plugins → Add New Plugin → Upload Plugin → Replace current**,
 or restore the host backup. Database migrations are additive, but a backup is still required.
+
+## GitHub Private Repository Updates (v1.7.1)
+
+Default repository: `DevlopersField/mycro`.
+
+1. Publish a GitHub Release with tag `vX.Y.Z`.
+2. Attach `mycrm-standalone.zip` and optionally `mycrm-standalone.zip.sha256`.
+3. In MyCRM **Settings → Advanced**, keep the repository value and save a fine-grained GitHub token
+   with read-only Contents access to that repository. The token field is masked; blank keeps the saved token.
+4. Click **Check Update Now**, then use **WordPress Admin → Plugins → Update Now**.
+
+The updater downloads the release ZIP asset through the GitHub API with the Authorization header.
+If a `.sha256` asset is present, the checksum must match before installation. The signed-manifest
+updater remains available as a fallback. Never commit the GitHub token to the repository.
