@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.7.5
+ * Version: 1.7.6
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.7.5');
+define('MYCRMS_VERSION', '1.7.6');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -544,7 +544,11 @@ function mycrms_db_error(string $context): string {
     return 'Database error during ' . $context . ': ' . $error;
 }
 function mycrms_schema_self_check(): void {
+    try { mycrms_schema_self_check_inner(); } catch (Throwable $e) { error_log('MyCRM schema check failed: ' . $e->getMessage()); }
+}
+function mycrms_schema_self_check_inner(): void {
     global $wpdb;
+    if (basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')) === 'plugins.php') { return; }
     static $checked = false;
     if ($checked) { return; }
     $checked = true;
@@ -2584,7 +2588,7 @@ function mycrms_page_settings(): void {
         . ($available_update && version_compare($available_update['version'], MYCRMS_VERSION, '>')
             ? ' · Update available: <strong>v' . esc_html($available_update['version']) . '</strong>' : ' · No newer release found.')
         . '</p></div><div class="row-actions"><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">'
-        . '<input type="hidden" name="action" value="mycrms_check_updates">';
+        . '<input type="hidden" name="action" value="mycrms_check_updates" data-ajax-update="1">';
     wp_nonce_field('mycrms_check_updates');
     echo '<button class="btn btn-ghost" type="submit">Check for Updates</button></form>';
     if ($available_update && version_compare($available_update['version'], MYCRMS_VERSION, '>')) {
@@ -4929,16 +4933,19 @@ function mycrms_available_update(): ?array {
     if ($manifest) { $manifest['source'] = 'manifest'; }
     return $manifest;
 }
-add_action('admin_post_mycrms_check_updates', function () {
-    mycrms_check_nonce('mycrms_check_updates');
-    if (mycrms_level() !== 1) { wp_die('Owner only.'); }
-    delete_transient('mycrms_github_release');
-    delete_transient('mycrms_update_manifest');
-    delete_site_transient('update_plugins');
-    $update = mycrms_available_update();
-    mycrms_notice_redirect('settings', $update && version_compare($update['version'], MYCRMS_VERSION, '>')
-        ? 'Update available: v' . $update['version'] . '. Open WordPress Plugins and click Update Now.'
-        : 'No newer MyCRM release found. Current version: v' . MYCRMS_VERSION . '.');
+add_action('wp_ajax_mycrms_check_updates', function () {
+    try {
+        check_ajax_referer('mycrms_check_updates');
+        if (mycrms_level() !== 1) { wp_send_json_error(['message'=>'Owner only.'], 403); }
+        delete_transient('mycrms_github_release'); delete_transient('mycrms_update_manifest');
+        $update = mycrms_available_update();
+        wp_send_json_success(['current'=>MYCRMS_VERSION,
+            'latest'=>$update['version'] ?? MYCRMS_VERSION,
+            'available'=>!!($update && version_compare($update['version'], MYCRMS_VERSION, '>'))]);
+    } catch (Throwable $e) {
+        error_log('MyCRM AJAX update check failed: ' . $e->getMessage());
+        wp_send_json_error(['message'=>'Update check failed safely. Try again.'], 200);
+    }
 });
 
 function mycrms_cached_update(): ?array {

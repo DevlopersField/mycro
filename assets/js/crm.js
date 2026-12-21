@@ -393,3 +393,14 @@
   show('general');
   buttons.forEach(function(btn){btn.addEventListener('click',function(){show(btn.getAttribute('data-tab-button'));});});
 })();
+
+document.addEventListener('submit',function(e){
+ var f=e.target;if(!f.querySelector('[data-ajax-update]'))return;e.preventDefault();
+ var btn=f.querySelector('button');btn.disabled=true;btn.textContent='Checking...';
+ var c=new AbortController();setTimeout(function(){c.abort();},5000);
+ fetch(f.action.replace('admin-post.php','admin-ajax.php'),{method:'POST',body:new FormData(f),signal:c.signal,credentials:'same-origin'})
+ .then(function(r){return r.json();}).then(function(j){
+   btn.disabled=false;btn.textContent='Check for Updates';
+   alert(j.success?(j.data.available?'Update available: v'+j.data.latest:'No newer release. Current v'+j.data.current):(j.data&&j.data.message||'Check failed safely.'));
+ }).catch(function(){btn.disabled=false;btn.textContent='Check for Updates';alert('Update check timed out safely.');});
+});
