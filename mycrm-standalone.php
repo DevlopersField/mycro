@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.9.9
+ * Version: 1.9.10
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.9.9');
+define('MYCRMS_VERSION', '1.9.10');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -5235,30 +5235,85 @@ add_filter('http_request_timeout', function ($timeout, $url = '') {
     return (is_string($url) && str_contains($url, 'api.github.com')) ? 5 : $timeout;
 }, 10, 2);
 
+function mycrms_cal_rows(string $from, string $to): array {
+    global $wpdb;
+    [$sw, $sp] = mycrms_scope_where('l');
+    $L = mycrms_table('leads');
+    $out = ['fu'=>[],'sv'=>[],'cl'=>[],'nl'=>[]];
+    $q = function (string $sql, array $args) use ($wpdb) { return $wpdb->get_results($wpdb->prepare($sql, $args)); };
+    foreach ($q('SELECT f.due_at t, f.title, f.status, l.id lid, l.name FROM ' . mycrms_table('followups') . " f JOIN $L l ON l.id=f.lead_id WHERE f.due_at>=%s AND f.due_at<%s AND $sw ORDER BY f.due_at LIMIT 1500", array_merge([$from, $to], $sp)) as $r) {
+        if (str_starts_with((string) $r->title, 'Site visit')) { continue; } // shown as a site-visit item
+        $out['fu'][substr($r->t, 0, 10)][] = $r; }
+    foreach ($q("SELECT l.site_visit_at t, l.id lid, l.name FROM $L l WHERE l.site_visit_at>=%s AND l.site_visit_at<%s AND $sw ORDER BY l.site_visit_at LIMIT 1500", array_merge([$from, $to], $sp)) as $r) { $out['sv'][substr($r->t, 0, 10)][] = $r; }
+    foreach ($q('SELECT c.called_at t, c.direction, c.disposition, c.duration_seconds, l.id lid, l.name FROM ' . mycrms_table('calls') . " c JOIN $L l ON l.id=c.lead_id WHERE c.called_at>=%s AND c.called_at<%s AND $sw ORDER BY c.called_at LIMIT 1500", array_merge([$from, $to], $sp)) as $r) { $out['cl'][substr($r->t, 0, 10)][] = $r; }
+    foreach ($q("SELECT DATE(l.created_at) d, COUNT(*) c FROM $L l WHERE l.created_at>=%s AND l.created_at<%s AND $sw GROUP BY DATE(l.created_at)", array_merge([$from, $to], $sp)) as $r) { $out['nl'][$r->d] = (int) $r->c; }
+    return $out;
+}
 function mycrms_render_calendar(): void {
     try {
-        global $wpdb;
-        $month = mycrms_request_text($_GET, 'month', current_time('Y-m'));
-        if (!preg_match('/^\d{4}-\d{2}$/', $month)) { $month = current_time('Y-m'); }
-        $start = $month . '-01'; $days = (int) date('t', strtotime($start));
-        [$sw, $sp] = mycrms_scope_where('l');
-        $end = date('Y-m-d', strtotime($start . ' +1 month'));
-        $fu = $wpdb->get_results($wpdb->prepare('SELECT DATE(f.due_at) d, COUNT(*) c FROM ' . mycrms_table('followups') . ' f JOIN ' . mycrms_table('leads') . " l ON l.id=f.lead_id WHERE f.status='pending' AND f.due_at>=%s AND f.due_at<%s AND $sw GROUP BY DATE(f.due_at)", array_merge([$start, $end], $sp)), OBJECT_K);
-        $sv = $wpdb->get_results($wpdb->prepare('SELECT DATE(l.site_visit_at) d, COUNT(*) c FROM ' . mycrms_table('leads') . " l WHERE l.site_visit_at>=%s AND l.site_visit_at<%s AND $sw GROUP BY DATE(l.site_visit_at)", array_merge([$start, $end], $sp)), OBJECT_K);
-        $cl = $wpdb->get_results($wpdb->prepare('SELECT DATE(c.called_at) d, COUNT(*) c FROM ' . mycrms_table('calls') . ' c JOIN ' . mycrms_table('leads') . " l ON l.id=c.lead_id WHERE c.called_at>=%s AND c.called_at<%s AND $sw GROUP BY DATE(c.called_at)", array_merge([$start, $end], $sp)), OBJECT_K);
-        $nl = $wpdb->get_results($wpdb->prepare('SELECT DATE(l.created_at) d, COUNT(*) c FROM ' . mycrms_table('leads') . " l WHERE l.created_at>=%s AND l.created_at<%s AND $sw GROUP BY DATE(l.created_at)", array_merge([$start, $end], $sp)), OBJECT_K);
-        $prev = date('Y-m', strtotime($start . ' -1 month')); $next = date('Y-m', strtotime($start . ' +1 month'));
-        echo '<div class="card"><h2>Calendar — ' . esc_html(date('F Y', strtotime($start))) . '</h2><p><a class="btn" href="' . esc_url(add_query_arg('month', $prev)) . '">&larr; Prev</a> <a class="btn" href="' . esc_url(add_query_arg('month', current_time('Y-m'))) . '">Today</a> <a class="btn" href="' . esc_url(add_query_arg('month', $next)) . '">Next &rarr;</a></p><div class="calendar-grid">';
-        foreach (['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] as $wd) { echo '<div class="calendar-head">' . $wd . '</div>'; }
-        $offset = (int) date('N', strtotime($start)) - 1;
-        for ($k=0;$k<$offset;$k++) { echo '<div class="calendar-blank"></div>'; }
-        for ($i=1;$i<=$days;$i++) { $d=sprintf('%s-%02d',$month,$i);
-            $chips = '';
-            foreach ([['Follow-ups',(int)($fu[$d]->c ?? 0),'fu'],['Visits',(int)($sv[$d]->c ?? 0),'sv'],['Calls',(int)($cl[$d]->c ?? 0),'cl'],['New',(int)($nl[$d]->c ?? 0),'nl']] as [$lab,$n,$cls]) {
-                if ($n > 0) { $chips .= '<span class="cal-chip ' . $cls . '">' . esc_html($lab) . ' ' . $n . '</span>'; }
+        $today = current_time('Y-m-d');
+        $uid = get_current_user_id();
+        $view = mycrms_request_key($_GET, 'view', '');
+        if (!in_array($view, ['week','month'], true)) { $view = get_user_meta($uid, 'mycrm_cal_view', true); }
+        if (isset($_GET['month']) && preg_match('/^\d{4}-\d{2}$/', (string) $_GET['month']) && !isset($_GET['date'])) { $_GET['date'] = $_GET['month'] . '-01'; $view = 'month'; }
+        if (!in_array($view, ['week','month'], true)) { $view = 'week'; }
+        if (isset($_GET['view']) && in_array($_GET['view'], ['week','month'], true)) { update_user_meta($uid, 'mycrm_cal_view', $view); }
+        $date = mycrms_request_text($_GET, 'date', $today);
+        $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+        if (!$dt || $dt->format('Y-m-d') !== $date) { $date = $today; $dt = new DateTimeImmutable($today); }
+        $link = fn(string $v, string $d) => esc_url(add_query_arg(['view'=>$v,'date'=>$d, 'month'=>false]) . '#cal');
+        if ($view === 'week') {
+            $first = $dt->modify('monday this week'); if ($dt->format('N') === '7') { $first = $dt->modify('-6 days'); }
+            $from = $first->format('Y-m-d'); $to = $first->modify('+7 days')->format('Y-m-d');
+            $title = $first->format('j M') . ' – ' . $first->modify('+6 days')->format('j M Y');
+            $prev = $first->modify('-7 days')->format('Y-m-d'); $next = $first->modify('+7 days')->format('Y-m-d');
+        } else {
+            $first = $dt->modify('first day of this month');
+            $from = $first->format('Y-m-d'); $to = $first->modify('+1 month')->format('Y-m-d');
+            $title = $first->format('F Y');
+            $prev = $first->modify('-1 month')->format('Y-m-d'); $next = $first->modify('+1 month')->format('Y-m-d');
+        }
+        $rows = mycrms_cal_rows($from, $to);
+        echo '<div class="card cal-card" id="cal"><div class="cal-bar"><h2>' . esc_html($title) . '</h2><div class="cal-ctl">'
+            . '<span class="seg" role="group" aria-label="Calendar view"><a class="seg-btn' . ($view === 'week' ? ' on' : '') . '" href="' . $link('week', $date) . '">Week</a><a class="seg-btn' . ($view === 'month' ? ' on' : '') . '" href="' . $link('month', $date) . '">Month</a></span>'
+            . '<span class="seg"><a class="seg-btn" href="' . $link($view, $prev) . '" aria-label="Previous">&larr;</a><a class="seg-btn" href="' . $link($view, $today) . '">Today</a><a class="seg-btn" href="' . $link($view, $next) . '" aria-label="Next">&rarr;</a></span>'
+            . '<form class="cal-jump" method="get" action="' . esc_url(remove_query_arg(['date','month','view'])) . '#cal"><input type="hidden" name="view" value="' . esc_attr($view) . '">'
+            . '<input type="date" name="date" value="' . esc_attr($date) . '" aria-label="Jump to date"><button class="btn btn-small btn-ghost" type="submit">Go</button></form></div></div>'
+            . '<p class="cal-legend"><span class="cal-chip fu">Follow-up</span><span class="cal-chip sv">Site visit</span><span class="cal-chip cl">Call</span><span class="cal-chip nl">New leads</span></p>';
+        $lead = fn($r) => esc_url(mycrms_url('leads/' . (int) $r->lid));
+        $tm = fn($t) => esc_html(date('g:i a', strtotime($t)));
+        if ($view === 'week') {
+            echo '<div class="cal-week">';
+            for ($i = 0; $i < 7; $i++) {
+                $d = $first->modify("+$i days")->format('Y-m-d');
+                $items = [];
+                foreach ($rows['fu'][$d] ?? [] as $r) { $items[] = [$r->t, '<a class="cal-item fu' . ($r->status === 'done' ? ' done' : '') . '" href="' . $lead($r) . '"><b>' . $tm($r->t) . '</b> ' . esc_html($r->title ?: 'Follow-up') . '<small>' . esc_html($r->name) . '</small></a>']; }
+                foreach ($rows['sv'][$d] ?? [] as $r) { $items[] = [$r->t, '<a class="cal-item sv" href="' . $lead($r) . '"><b>' . $tm($r->t) . '</b> Site visit<small>' . esc_html($r->name) . '</small></a>']; }
+                foreach ($rows['cl'][$d] ?? [] as $r) { $items[] = [$r->t, '<a class="cal-item cl" href="' . $lead($r) . '"><b>' . $tm($r->t) . '</b> ' . esc_html(ucfirst((string) $r->direction)) . ' call · ' . (int) round($r->duration_seconds / 60) . ' min<small>' . esc_html($r->name) . '</small></a>']; }
+                usort($items, fn($a, $b) => strcmp($a[0], $b[0]));
+                echo '<div class="cal-col' . ($d === $today ? ' today' : '') . ($d < $today ? ' past' : '') . '"><div class="cal-col-head"><span>' . esc_html($first->modify("+$i days")->format('D')) . '</span><strong>' . esc_html($first->modify("+$i days")->format('j')) . '</strong></div>';
+                if (!empty($rows['nl'][$d])) { echo '<a class="cal-item nl" href="' . esc_url(mycrms_url('leads', ['sort'=>'newest'])) . '">' . (int) $rows['nl'][$d] . ' new lead' . ($rows['nl'][$d] > 1 ? 's' : '') . '</a>'; }
+                foreach ($items as $it) { echo $it[1]; }
+                if (!$items && empty($rows['nl'][$d])) { echo '<p class="cal-none">—</p>'; }
+                echo '</div>';
             }
-            echo '<a class="calendar-day' . ($d===current_time('Y-m-d')?' today':'') . ($d<current_time('Y-m-d')?' past':'') . '" href="' . esc_url(mycrms_url('follow-ups',['tab'=>'all','date'=>$d])) . '"><strong>' . $i . '</strong>' . $chips . '</a>'; }
-        echo '</div></div>';
+            echo '</div>';
+        } else {
+            echo '<div class="calendar-grid">';
+            foreach (['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] as $wd) { echo '<div class="calendar-head">' . $wd . '</div>'; }
+            for ($k = 0; $k < (int) $first->format('N') - 1; $k++) { echo '<div class="calendar-blank"></div>'; }
+            $days = (int) $first->format('t');
+            for ($i = 1; $i <= $days; $i++) {
+                $d = $first->format('Y-m-') . sprintf('%02d', $i);
+                $chips = '';
+                foreach ([['Follow-ups',count($rows['fu'][$d] ?? []),'fu'],['Visits',count($rows['sv'][$d] ?? []),'sv'],['Calls',count($rows['cl'][$d] ?? []),'cl'],['New',(int) ($rows['nl'][$d] ?? 0),'nl']] as [$lab,$n,$cls]) {
+                    if ($n > 0) { $chips .= '<span class="cal-chip ' . $cls . '">' . esc_html($lab) . ' ' . $n . '</span>'; }
+                }
+                echo '<a class="calendar-day' . ($d === $today ? ' today' : '') . ($d < $today ? ' past' : '') . '" href="' . $link('week', $d) . '"><strong>' . $i . '</strong>' . $chips . '</a>';
+            }
+            echo '</div>';
+        }
+        echo '</div>';
     } catch (Throwable $e) { error_log('MyCRM calendar failed: ' . $e->getMessage()); }
 }
 

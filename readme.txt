@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.9.9
+Stable tag: 1.9.10
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,10 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.9.10 =
+* Calendar: Week view (default) and Month view, Prev / Today / Next, jump to any date (old weeks/months included), your last view is remembered. Week view lists every follow-up, site visit and call with time and lead; month cells open that week.
+* Filter bars: all controls same height, one even row (pipeline fixed).
 
 = 1.9.9 =
 * Sidebar: even spacing between items. Item height now scales with screen height (30-48px) so every item fits without scrolling, collapsed or expanded. Profile link hidden from the desktop sidebar (the profile card below already opens it).
