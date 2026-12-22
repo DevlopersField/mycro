@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.9.4
+ * Version: 1.9.5
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.9.4');
+define('MYCRMS_VERSION', '1.9.5');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -2913,7 +2913,11 @@ add_action('admin_post_mycrms_delete_lead', function () {
     global $wpdb; $id = (int) ($_POST['lead_id'] ?? 0);
     if (!mycrms_get_lead($id)) { mycrms_notice_redirect('leads', 'Lead not found.', true); }
     mycrms_audit('lead_deleted', 'lead', $id);
-    foreach (['activities','calls','followups'] as $t) { $wpdb->delete(mycrms_table($t), ['lead_id'=>$id]); }
+    foreach ((array) $wpdb->get_col($wpdb->prepare('SELECT recording_file FROM ' . mycrms_table('calls') . " WHERE lead_id=%d AND recording_file<>''", $id)) as $rf) {
+        $path = mycrms_recording_dir() . '/' . basename((string) $rf);
+        if (is_file($path)) { @unlink($path); }
+    }
+    foreach (['activities','calls','followups','lead_tags'] as $t) { $wpdb->delete(mycrms_table($t), ['lead_id'=>$id]); }
     $wpdb->delete(mycrms_table('leads'), ['id'=>$id]);
     mycrms_notice_redirect('leads', 'Lead deleted.');
 });
@@ -2924,6 +2928,9 @@ function mycrms_apply_stage($lead, string $stage, string $reason, ?string $follo
     if ($stage === $lead->stage) { return 'Lead is already in that stage.'; }
     $err = mycrms_validate_stage($stage, $reason, $followup, $visit);
     if ($err) { return $err; }
+    if ($stage === 'booked' && !mycrms_is_caller() && ($deal >= 0 ? $deal : (float) $lead->deal_value) <= 0) {
+        return 'Enter the booked deal value (₹) to mark this lead Booked.';
+    }
     $data = ['stage'=>$stage,'rejection_reason'=>$stage === 'rejected' ? $reason : '',
         'next_followup_at'=>$followup,'site_visit_at'=>$visit,'updated_at'=>mycrms_now()];
     if ($deal >= 0 && !mycrms_is_caller()) { $data['deal_value'] = max(0, $deal); }
@@ -3534,7 +3541,7 @@ add_action('admin_post_mycrms_save_targets', function () {
 });
 function mycrms_csv_cell($value): string {
     $value = (string) $value;
-    return preg_match('/^[=+\-@]/', $value) ? "'" . $value : $value;
+    return preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
 }
 function mycrms_send_csv(string $filename, array $header, array $rows): void {
     nocache_headers();
@@ -4121,6 +4128,33 @@ function mycrms_validate_graph(array $graph): array {
             $errors[] = 'Cycles must pass through a wait node.';
         }
     }
+    // Any cycle must contain a wait node, otherwise it could spin forever.
+    $edges = static function (array $n): array {
+        $out = [];
+        foreach (['next','yes','no','timeout_next'] as $e) { if (!empty($n[$e])) { $out[] = (string) $n[$e]; } }
+        foreach ((array) ($n['cases'] ?? []) as $t) { if ($t) { $out[] = (string) $t; } }
+        return $out;
+    };
+    $by = [];
+    foreach ($nodes as $n) { $by[(string) ($n['id'] ?? '')] = $n; }
+    $state = []; $cycle_bad = false;
+    $dfs = function (string $id, array $path) use (&$dfs, &$state, &$cycle_bad, $by, $edges): void {
+        if (!isset($by[$id]) || $cycle_bad) { return; }
+        if (($state[$id] ?? 0) === 2) { return; }
+        if (($state[$id] ?? 0) === 1) {
+            $from = array_search($id, $path, true);
+            $loop = $from === false ? [$id] : array_slice($path, (int) $from);
+            $has_wait = false;
+            foreach ($loop as $lid) { if (str_starts_with((string) ($by[$lid]['type'] ?? ''), 'wait_')) { $has_wait = true; } }
+            if (!$has_wait) { $cycle_bad = true; }
+            return;
+        }
+        $state[$id] = 1; $path[] = $id;
+        foreach ($edges($by[$id]) as $to) { $dfs($to, $path); }
+        $state[$id] = 2;
+    };
+    foreach (array_keys($by) as $start) { $dfs((string) $start, []); }
+    if ($cycle_bad && !in_array('Cycles must pass through a wait node.', $errors, true)) { $errors[] = 'Cycles must pass through a wait node.'; }
     return $errors;
 }
 function mycrms_preset_graphs(): array {
@@ -4835,6 +4869,12 @@ add_action('rest_api_init', function () {
         'callback'=>function (WP_REST_Request $req) {
             global $wpdb;
             $phone = sanitize_text_field((string) $req->get_param('phone'));
+            $pcid = substr(sanitize_text_field((string) $req->get_param('provider_call_id')),0,120);
+            if ($pcid !== '') { // idempotent: the app may retry the same call
+                $dup = $wpdb->get_row($wpdb->prepare('SELECT id,lead_id FROM ' . mycrms_table('calls') . ' WHERE provider_call_id=%s AND device_id=%d LIMIT 1',
+                    $pcid,(int) $req->get_param('_device_id')));
+                if ($dup) { return ['status'=>'ok','call_id'=>(int) $dup->id,'matched_lead_id'=>(int) $dup->lead_id,'unmatched'=>!(int) $dup->lead_id,'duplicate'=>true]; }
+            }
             $lead = mycrms_find_duplicate($phone);
             $wpdb->insert(mycrms_table('calls'),[
                 'lead_id'=>$lead ? (int) $lead->id : 0,'user_id'=>(int) $req->get_param('_device_user_id'),
@@ -4845,7 +4885,7 @@ add_action('rest_api_init', function () {
                 'provider'=>'companion','provider_call_id'=>substr(sanitize_text_field((string) $req->get_param('provider_call_id')),0,120),
                 'consent'=>!empty($req->get_param('consent')) ? 1 : 0,
                 'device_id'=>(int) $req->get_param('_device_id'),
-                'called_at'=>mycrms_clean_dt($req->get_param('called_at')) ?: mycrms_now(),
+                'called_at'=>mycrms_clean_dt(mycrms_device_time($req->get_param('called_at'))) ?: mycrms_now(),
                 'created_at'=>mycrms_now()]);
             $call_id = (int) $wpdb->insert_id;
             if ($lead && $call_id) {
@@ -5536,6 +5576,7 @@ function mycrms_page_guide(): void {
         . '<p class="muted">Not sure? Open the phone’s Files app, find where the last call recording is, and put that exact path in <strong>Settings → Mobile App</strong> (Owner). Phones that use this path get it automatically from the server.</p>';
     mycrms_guide_shot('settings-callapp.jpg','Settings → Mobile App: the Owner sets the default recording folder and the APK download link.');
     echo '<h3>If a recording does not appear</h3><ul><li>Check the phone shows as <em>Connected</em> with a recent “Last seen”.</li><li>Open the recording folder in Files and make sure the file is there and ends in mp3, m4a, wav, amr, aac, ogg or 3gp (max 25 MB).</li><li>Battery saver can stop the app — set it to “Unrestricted”.</li><li>Lost phone? Press <strong>Disconnect</strong> next to it — it stops working immediately.</li></ul>'
+        . '<h3>Need the APK?</h3><p>The Android source is in the GitHub repo (<code>android-app/</code>). On GitHub open <em>Actions → Build Android APK → Run workflow</em>, download <code>mycrm-call-app-apk</code>, host the <code>.apk</code> (for example as a Release asset) and paste its link in <strong>Settings → Mobile App</strong>.</p>'
         . '<div class="guide-note">Recording calls may need the other person’s consent under local law. Tell customers calls may be recorded, and respect Do Not Call requests.</div></section>';
 
     echo '<section class="card" id="whatsapp"><h2>WhatsApp</h2><p><strong>Click-to-Chat</strong> (works now): the WhatsApp button on a lead opens WhatsApp with your template filled in. Templates and your business number are in Settings → WhatsApp. Placeholders: <code>{name}</code> <code>{property}</code> <code>{business_number}</code>.</p>'
@@ -5628,3 +5669,24 @@ add_action('admin_post_mycrms_save_app_path', function () {
     mycrms_audit('app_path_changed', 'settings', 0, $path);
     mycrms_notice_redirect('call-app', 'Recording folder saved. Phones pick it up within minutes.');
 });
+
+
+/* Hide user list from anonymous REST callers (username enumeration) — v1.9.5 */
+add_filter('rest_endpoints', function ($endpoints) {
+    if (!is_user_logged_in()) {
+        foreach (array_keys($endpoints) as $route) {
+            if (preg_match('#^/wp/v2/users#', $route)) { unset($endpoints[$route]); }
+        }
+    }
+    return $endpoints;
+});
+
+
+/** Phone sends UTC with a trailing Z (2026-12-22T10:30:00Z); the CRM stores site-local time. */
+function mycrms_device_time($value): string {
+    $v = trim((string) $value);
+    if ($v !== '' && preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?Z$/', $v)) {
+        return get_date_from_gmt(str_replace('T', ' ', rtrim($v, 'Z')));
+    }
+    return $v;
+}

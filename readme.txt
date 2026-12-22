@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.9.4
+Stable tag: 1.9.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,13 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.9.5 =
+* QA: Booked now needs a deal value; deleting a lead also removes its call recordings and tags.
+* Automations: Validate now detects multi-step loops that do not pass through a Wait step.
+* Phone API: call-events are idempotent (retry-safe); times sent as UTC (Z) are converted to site time.
+* Security: anonymous REST user list hidden (username enumeration); CSV export escapes tab/CR formulas; internal QA report no longer shipped in the plugin zip.
+* Android app source + GitHub Action that builds the APK (repo: android-app/).
 
 = 1.9.4 =
 * "Call App" is now "Mobile App": install the CRM as a phone app, download / share (native share, WhatsApp, copy) the call-recording APK, pair a phone, set the recording folder.

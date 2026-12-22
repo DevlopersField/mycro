@@ -1,3 +1,27 @@
+# MyCRM QA Report — v1.9.5 (full functional + security pass, as Owner on leadcrm.local)
+| Area | Test | Result |
+|---|---|---|
+| Leads | create; duplicate phone blocked (shows existing); empty / bad phone / bad email rejected | Pass |
+| Stage rules | Rejected needs reason; Follow-Up needs date; Site Visit Scheduled needs date; invalid stage rejected | Pass |
+| Stage rules | Booked without deal value was accepted | **Fixed** (now required) |
+| Calls | javascript: recording URL rejected; https accepted; next follow-up date saved | Pass |
+| XSS | note with img/onerror, lead name with HTML, property title with script tag stored escaped | Pass |
+| Import | CSV import skips duplicates/blank rows; .php file rejected | Pass |
+| Bulk assign | assigns selected leads with history; empty selection rejected | Pass |
+| Properties / Projects | save, validation (title/name required), negative price clamped to 0 | Pass |
+| Webhook /leads/capture | no key 401, wrong key 401, valid 201, duplicate returns existing id, bad phone/name 422, bad JSON 400, SQLi-style input safe | Pass |
+| Device API | no token 401; pair/heartbeat/config/call-events/upload | Pass |
+| Device API | retried call-event created a duplicate call | **Fixed** (idempotent by provider_call_id) |
+| Role isolation (simulated users, no accounts created) | manager all; sales sees only own; other sales sees 0; CP sees only own; SQL scope == access check | Pass |
+| Automations | Validate / Dry Run pass on preset; empty graph rejected | Pass |
+| Automations | only direct self-loops were detected | **Fixed** (any loop without Wait rejected) |
+| Security | /wp-json/wp/v2/users listed usernames to anonymous callers | **Fixed** |
+| Security | QA-REPORT.md was publicly downloadable from the plugin folder | **Fixed** (not shipped) |
+| Security | CSV formula escaping missed tab / CR | **Fixed** |
+| Privacy | deleting a lead left call recordings on disk | **Fixed** |
+| Private recordings dir direct URL | 403 | Pass |
+| Not tested | non-Owner login in browser (no accounts, none created); Android app on a device; PWA install (needs HTTPS) | Open |
+
 # MyCRM QA Report — v1.9.4 (Mobile App page)
 | Check | Result |
 |---|---|
