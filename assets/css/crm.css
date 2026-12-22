@@ -657,3 +657,27 @@ details summary{cursor:pointer;font-weight:600;padding:8px 0}
 [data-theme=dark] .flow-plus,[data-theme=dark] .flow-pop,[data-theme=dark] .flow-zoom,[data-theme=dark] .fn-tools button{background:#1b1632;color:#e8e4ff}
 @media(pointer:coarse){.flow-plus{width:34px;height:34px;margin:-17px 0 0 -17px;font-size:22px}.fn-tools button{width:32px;height:32px}.flow-node .fn-tools{display:flex}}
 @media(max-width:700px){.flow-pop{width:min(300px,calc(100% - 16px))}}
+
+/* Collapsed sidebar fix v1.9.8: content must sit beside the rail, rail must fit the screen */
+body.sidebar-collapsed .main{margin-left:var(--side-w);width:calc(100% - var(--side-w))}
+body.sidebar-collapsed .sidebar{width:var(--side-w);padding-left:10px;padding-right:10px}
+body.sidebar-collapsed .sidebar nav{scrollbar-width:none;gap:0}
+body.sidebar-collapsed .sidebar nav::-webkit-scrollbar{display:none}
+body.sidebar-collapsed .nav-item{min-height:40px;padding:8px 0;margin:1px 0}
+body.sidebar-collapsed .profile-footer{padding:6px;display:flex;flex-direction:column;align-items:center;gap:4px;border-radius:12px}
+body.sidebar-collapsed .side-profile{justify-content:center;padding:0}
+body.sidebar-collapsed .profile-logout{padding:6px;min-height:0;justify-content:center}
+@media(max-height:800px){
+ .sidebar .nav-item{min-height:38px;padding-top:7px;padding-bottom:7px}
+ .sidebar-head{margin-bottom:6px}
+}
+@media(max-height:680px){body.sidebar-collapsed .nav-item{min-height:34px;padding:5px 0}.sidebar .nav-item{min-height:34px}}
+@media(max-width:900px){body.sidebar-collapsed .main{margin-left:0;width:100%}}
+@media(max-height:800px){body.sidebar-collapsed .nav-item{min-height:32px;padding:5px 0;margin:0}body.sidebar-collapsed .sidebar-head{margin-bottom:4px}body.sidebar-collapsed .profile-footer{padding:4px}}
+@media(max-height:800px){body:not(.sidebar-collapsed) .sidebar .nav-item{min-height:36px;padding-top:6px;padding-bottom:6px}}
+@media(max-height:800px){
+ body:not(.sidebar-collapsed) .sidebar .nav-item{min-height:32px;padding-top:5px;padding-bottom:5px}
+ .sidebar .version-tag{display:none}
+ .sidebar .profile-footer{padding:8px}
+ body.sidebar-collapsed .nav-item{min-height:31px}
+}

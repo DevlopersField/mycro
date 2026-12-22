@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.9.7
+Stable tag: 1.9.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,9 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.9.8 =
+* Fix: collapsing the left sidebar no longer hides page content under the rail (content now starts beside it). Collapsed rail and expanded sidebar fit short screens: compact items, all icons visible, profile/logout pinned at the bottom, no scrollbar on the rail.
 
 = 1.9.7 =
 * Workflow builder: "+" buttons on every connector line (insert a step between two steps) and at every open branch end (Yes / No / cases / timeout), searchable step picker with icons and descriptions, per-step icons and summaries, hover Duplicate / Delete (delete re-connects the flow), zoom controls (- 100% + Fit, Ctrl+scroll), smart auto-layout after inserts.
