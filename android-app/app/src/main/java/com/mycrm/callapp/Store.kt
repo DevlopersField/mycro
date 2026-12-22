@@ -14,6 +14,10 @@ class Store(ctx: Context) {
     var folder: String
         get() = p.getString("folder", "/storage/emulated/0/Recordings/Call") ?: ""
         set(v) = p.edit().putString("folder", v).apply()
+    /** True once the user saved a folder in the app; the server default no longer overwrites it. */
+    var folderLocked: Boolean
+        get() = p.getBoolean("folderLocked", false)
+        set(v) = p.edit().putBoolean("folderLocked", v).apply()
     var lastCallId: Long
         get() = p.getLong("lastCallId", -1L)
         set(v) = p.edit().putLong("lastCallId", v).apply()

@@ -44,7 +44,7 @@ class MainActivity : Activity() {
         col.addView(label("Phone name")); name = field("e.g. Ravi — Samsung A54", Build.MODEL); col.addView(name)
         col.addView(Button(this).apply { text = "Connect"; setOnClickListener { connect() } })
         col.addView(label("Recording folder on this phone")); folder = field("/storage/emulated/0/Recordings/Call", store.folder); col.addView(folder)
-        col.addView(Button(this).apply { text = "Save folder"; setOnClickListener { store.folder = folder.text.toString().trim(); toast("Folder saved") } })
+        col.addView(Button(this).apply { text = "Save folder"; setOnClickListener { store.folder = folder.text.toString().trim(); store.folderLocked = true; toast("Folder saved") } })
         col.addView(Button(this).apply { text = "Allow permissions"; setOnClickListener { askPermissions() } })
         col.addView(Button(this).apply { text = "Sync now"; setOnClickListener { Scheduler.now(this@MainActivity); toast("Sync started"); refresh() } })
         col.addView(Button(this).apply {
@@ -96,7 +96,8 @@ class MainActivity : Activity() {
                     if (r.code in 200..299 && r.json.optString("device_token").isNotEmpty()) {
                         store.server = s; store.token = r.json.getString("device_token"); store.lastCallId = -1L; store.pending = emptySet()
                         store.status = "Paired"
-                        initLastCallId(); askPermissions(); Scheduler.start(this); Scheduler.now(this)
+                        initLastCallId(); askPermissions(); Scheduler.start(this)
+                        if (store.lastCallId >= 0) Scheduler.now(this)  // otherwise wait for the call-log permission result
                         toast("Connected")
                     } else toast(r.json.optString("message", "Pairing failed (${r.code})"))
                     refresh()
@@ -114,7 +115,7 @@ class MainActivity : Activity() {
             putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, 1)
         }
         contentResolver.query(android.provider.CallLog.Calls.CONTENT_URI, arrayOf(android.provider.CallLog.Calls._ID), args, null)
-            ?.use { if (it.moveToFirst()) store.lastCallId = it.getLong(0) }
+            ?.use { store.lastCallId = if (it.moveToFirst()) it.getLong(0) else 0L }
     }
 
     private fun askPermissions() {
@@ -129,6 +130,7 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) {
         super.onRequestPermissionsResult(rc, p, r)
         if (store.paired && store.lastCallId < 0) initLastCallId()
+        if (store.paired && store.lastCallId >= 0) Scheduler.now(this)
     }
 
     private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_LONG).show()

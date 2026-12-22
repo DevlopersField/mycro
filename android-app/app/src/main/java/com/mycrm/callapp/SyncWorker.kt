@@ -20,11 +20,12 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
 
     override fun doWork(): Result {
         if (!store.paired) return Result.success()
+        if (store.lastCallId < 0) return Result.success() // not initialised yet (permission pending): never back-fill history
         val api = Api(store.server, store.token)
         return try {
             val hb = api.postJson("devices/heartbeat", JSONObject())
-            if (hb.code == 401 || hb.code == 403) { store.status = "Disconnected by CRM. Pair again."; store.token = ""; return Result.success() }
-            hb.json.optJSONObject("config")?.optString("recording_path")?.takeIf { it.isNotEmpty() }?.let { store.folder = it }
+            if (hb.code == 401) { store.status = "Disconnected by CRM. Pair again."; store.token = ""; return Result.success() }
+            if (!store.folderLocked) hb.json.optJSONObject("config")?.optString("recording_path")?.takeIf { it.isNotEmpty() }?.let { store.folder = it }
             sendCalls(api)
             uploadRecordings(api)
             store.status = "Last sync " + SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date())
@@ -82,6 +83,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
         for (entry in store.pending) {
             val parts = entry.split("|", limit = 4)
             val serverId = parts[1].toLongOrNull() ?: continue
+            if (serverId <= 0L) { left.remove(entry); continue } // server never created this call; nothing to attach to
             val end = parts[2].toLongOrNull() ?: continue
             // Dialers finish writing a few seconds after hangup; wait up to 2 min, give up after 24 h.
             val age = System.currentTimeMillis() - end
@@ -93,7 +95,8 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
                 .minByOrNull { Math.abs(it.lastModified() - end) } ?: continue
             if (System.currentTimeMillis() - match.lastModified() < 20_000L) continue
             val r = api.upload("devices/recordings/upload", mapOf("call_id" to serverId.toString()), match)
-            if (r.code in 200..299 || r.code == 404 || r.code == 422) left.remove(entry)
+            if (r.code == 413) { store.status = "Recording too large for the server limit. Ask admin to raise PHP upload size."; left.remove(entry) }
+            else if (r.code in 200..299 || r.code == 404 || r.code == 422) left.remove(entry)
         }
         store.pending = left
     }
