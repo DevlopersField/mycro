@@ -1,3 +1,23 @@
+# MyCRM QA Report — v1.8.3 (Settings, static + automation review)
+
+Live browser QA blocked: CRM login must be done by the user in the Chrome tab.
+
+| # | Area | Finding | Severity | Status |
+|---|---|---|---|---|
+| 1 | Settings | Form missing `enctype=multipart/form-data`; logo upload silently ignored | P1 | Fixed |
+| 2 | Settings | Updater labels said token required for private repo | P2 | Fixed |
+| 3 | Calendar/ICS | Not role-scoped (data leak) | P0 | Fixed in 1.8.2 |
+| 4 | Updater | Refused to check without token on public repo | P1 | Fixed in 1.8.2 |
+| 5 | Automations | Canvas read nodes as object; connector lines never drew | P1 | Fixed in 1.8.2 (new visual builder) |
+| 6 | Handlers | 45 admin_post/ajax handlers: nonce + capability + ownership | — | Pass |
+| 7 | Funnel | Rejected reason / follow-up date / visit date enforced; duplicate phone blocked | — | Pass |
+| 8 | Settings access | Owner-only gate on route and save handler | — | Pass |
+| 9 | Settings UX | Test/Regenerate cards show on every tab | P3 | Open |
+
+Pending live checks: Settings tabs, save/validation, Check for Updates, responsive 360–1440, console errors.
+
+---
+
 # MyCRM QA Report — v1.2.0
 
 Date: 21 December 2026  

@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.8.2
+ * Version: 1.8.3
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.8.2');
+define('MYCRMS_VERSION', '1.8.3');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -2659,7 +2659,7 @@ function mycrms_page_settings(): void {
         $plugin_file = plugin_basename(MYCRMS_PATH . 'mycrm-standalone.php');
         echo '<a class="btn" href="' . esc_url(wp_nonce_url(admin_url('update.php?action=upgrade-plugin&plugin=' . urlencode($plugin_file)), 'upgrade-plugin_' . $plugin_file)) . '">Update Now</a>';
     }
-    echo '</div></section><form class="card form-grid" method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
+    echo '</div></section><form class="card form-grid" method="post" enctype="multipart/form-data" action="' . esc_url(admin_url('admin-post.php')) . '">';
     echo '<input type="hidden" name="action" value="mycrms_save_settings">'; wp_nonce_field('mycrms_save_settings');
     echo '<div class="full" data-setting-tab="general"><h2>Company Branding</h2><label>App Name<input name="app_name" maxlength="60" value="' . esc_attr($s['app_name'] ?? 'MyCRM') . '"><small>White-label name shown in sidebar, login, browser title, and emails.</small></label>' . mycrms_logo_html()
         . '<label>Company Logo<input type="file" name="company_logo" accept="image/*" data-image-preview>'
@@ -2706,10 +2706,10 @@ function mycrms_page_settings(): void {
         . esc_attr($s['webhook_key']) . '" autocomplete="off">'
         . '<button class="btn btn-ghost btn-small" type="button" data-secret-toggle="webhook-key">Reveal</button>'
         . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="webhook-key">Copy</button></span></label></div>';
-    echo '<div class="full" data-setting-tab="advanced"><h2>Private One-Click Updates</h2>'
-        . '<p class="muted">Optional. Configure an HTTPS release manifest and RSA public key. Updates appear in WordPress Plugins only when the manifest signature and ZIP SHA-256 verify. Keep the previous ZIP and a site backup for rollback.</p>'
+    echo '<div class="full" data-setting-tab="advanced"><h2>Updates Source</h2>'
+        . '<p class="muted">GitHub releases are checked automatically (public repo needs no token). Optional: an HTTPS release manifest and RSA public key as a fallback. Updates appear in WordPress Plugins only when the manifest signature and ZIP SHA-256 verify. Keep the previous ZIP and a site backup for rollback.</p>'
         . '<label>GitHub Repository<input name="github_repo" value="' . esc_attr($s['github_repo'] ?? 'DevlopersField/mycro') . '"></label>'
-        . '<label>GitHub Token (private repo)<input type="password" name="github_token" value="" placeholder="' . esc_attr(!empty($s['github_token']) ? 'Saved — leave blank to keep' : 'Fine-grained token, Contents read-only') . '" autocomplete="off"></label>'
+        . '<label>GitHub Token (optional — public repos need none)<input type="password" name="github_token" value="" placeholder="' . esc_attr(!empty($s['github_token']) ? 'Saved — leave blank to keep' : 'Fine-grained token, Contents read-only') . '" autocomplete="off"></label>'
         . '<label class="check"><input type="checkbox" name="clear_github_token" value="1"> Clear saved GitHub token</label>'
         . '<label>Release Manifest URL<input type="url" name="update_manifest_url" placeholder="https://example.com/mycrm/manifest.json" value="' . esc_attr($s['update_manifest_url'] ?? '') . '"></label>'
         . '<label>Update Public Key<textarea name="update_public_key" rows="5" placeholder="-----BEGIN PUBLIC KEY-----">' . esc_textarea($s['update_public_key'] ?? '') . '</textarea></label>'
