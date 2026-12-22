@@ -27,3 +27,12 @@ class Store(ctx: Context) {
     val paired get() = server.isNotEmpty() && token.isNotEmpty()
     fun clear() = p.edit().clear().apply()
 }
+
+/** Servers must be https, except local development hosts (.local, .test, localhost, private LAN, emulator). */
+fun serverAllowed(url: String): Boolean {
+    val u = try { java.net.URI(url) } catch (e: Exception) { return false }
+    val host = (u.host ?: return false).lowercase()
+    if (u.scheme == "https") return true
+    if (u.scheme != "http") return false
+    return host == "localhost" || host == "10.0.2.2" || host == "127.0.0.1" || host.endsWith(".local") || host.endsWith(".test")
+}

@@ -721,3 +721,8 @@ body.sidebar-collapsed .nav-item{justify-content:center;padding-left:0;padding-r
 .filters:not(:has(> label))>.btn{flex:0 0 auto;height:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
 .filters.card{border-color:var(--border)}
 .filters input,.filters select{height:44px}
+
+/* Lead temperature v1.10.0 */
+.temp{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.5;vertical-align:middle;cursor:help}
+.temp-hot{background:#fee4e2;color:#b42318}.temp-warm{background:#fff4d6;color:#b54708}.temp-cold{background:#e0f2fe;color:#175cd3}
+[data-theme=dark] .temp-hot{background:#4a1d1a;color:#fda29b}[data-theme=dark] .temp-warm{background:#3a2a0a;color:#fec84b}[data-theme=dark] .temp-cold{background:#10303f;color:#84caff}

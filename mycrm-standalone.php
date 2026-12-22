@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.9.10
+ * Version: 1.10.0
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.9.10');
+define('MYCRMS_VERSION', '1.10.0');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -728,6 +728,30 @@ function mycrms_select(string $name, array $options, string $current = '', strin
 function mycrms_stage_badge(string $stage): string {
     $label = mycrms_stages()[$stage] ?? $stage;
     return '<span class="badge stage-' . esc_attr($stage) . '">' . esc_html($label) . '</span>';
+}
+/** Rule-based lead temperature (no AI): Hot / Warm / Cold from stage, recency, intent signals. */
+function mycrms_lead_score($lead): array {
+    $stage = (string) ($lead->stage ?? '');
+    if (in_array($stage, ['booked','rejected','junk'], true)) { return ['score'=>0,'label'=>'','why'=>'']; }
+    $pts = ['new'=>10,'assigned'=>12,'attempted'=>15,'connected'=>30,'interested'=>45,'follow_up'=>40,'site_visit_scheduled'=>60,'site_visit_done'=>70,'negotiation'=>80,'nurture'=>8][$stage] ?? 10;
+    $why = [ucfirst(str_replace('_',' ',$stage)) . " +$pts"];
+    $now = current_time('timestamp');
+    $act = strtotime((string) ($lead->last_activity_at ?: $lead->created_at ?: 'now'));
+    $days = max(0, (int) floor(($now - $act) / 86400));
+    if ($days <= 2) { $pts += 15; $why[] = 'active in last 2 days +15'; }
+    elseif ($days > 14) { $pts -= 20; $why[] = "quiet $days days -20"; }
+    elseif ($days > 7) { $pts -= 10; $why[] = "quiet $days days -10"; }
+    if (!empty($lead->site_visit_at) && strtotime((string) $lead->site_visit_at) > $now - 86400) { $pts += 10; $why[] = 'site visit booked +10'; }
+    if ((float) ($lead->budget_max ?? 0) > 0) { $pts += 5; $why[] = 'budget known +5'; }
+    if (!empty($lead->next_followup_at) && strtotime((string) $lead->next_followup_at) < $now - 3 * 86400) { $pts -= 10; $why[] = 'follow-up overdue -10'; }
+    if (in_array((string) ($lead->source ?? ''), ['referral','walk_in','walkin'], true)) { $pts += 8; $why[] = 'referral/walk-in +8'; }
+    $pts = max(0, min(100, $pts));
+    return ['score'=>$pts,'label'=>$pts >= 65 ? 'Hot' : ($pts >= 35 ? 'Warm' : 'Cold'),'why'=>implode(', ', $why)];
+}
+function mycrms_temp_badge($lead): string {
+    $r = mycrms_lead_score($lead);
+    if ($r['label'] === '') { return ''; }
+    return '<span class="temp temp-' . strtolower($r['label']) . '" title="' . esc_attr('Score ' . $r['score'] . ': ' . $r['why']) . '">' . esc_html($r['label']) . '</span>';
 }
 function mycrms_money($v): string {
     $v = (float) $v; if ($v <= 0) { return '—'; }
@@ -1753,7 +1777,7 @@ function mycrms_page_leads(): void {
         echo '<td><a href="' . esc_url(mycrms_url('leads/' . $lead->id)) . '"><strong>' . esc_html($lead->name) . '</strong></a><small>' . esc_html($lead->phone) . ($lead->city ? ' · ' . esc_html($lead->city) : '') . '</small></td>';
         $req = trim(ucfirst((string) $lead->requirement_type) . ' ' . ($lead->bhk ? $lead->bhk . ' BHK ' : '') . $lead->property_type);
         echo '<td>' . esc_html($req ?: '—') . '<small>' . esc_html($lead->preferred_location ?: $lead->project_interest) . ' ' . esc_html($lead->budget_max ? mycrms_money($lead->budget_max) : $lead->budget) . '</small></td>';
-        echo '<td>' . mycrms_stage_badge($lead->stage) . '</td>';
+        echo '<td>' . mycrms_stage_badge($lead->stage) . ' ' . mycrms_temp_badge($lead) . '</td>';
         echo '<td>' . esc_html(mycrms_sources()[$lead->source] ?? $lead->source) . '</td>';
         echo '<td>' . esc_html(mycrms_user_display((int) $lead->assigned_to)) . '</td>';
         $over = $lead->next_followup_at && strtotime($lead->next_followup_at) < current_time('timestamp') && !in_array($lead->stage, ['booked','rejected','junk'], true);
@@ -1827,7 +1851,7 @@ function mycrms_lead_form($lead): void {
 /* ---------------- Lead detail ---------------- */
 function mycrms_page_lead_detail($lead): void {
     global $wpdb;
-    echo '<div class="page-head"><div><h1>' . esc_html($lead->name) . ' ' . mycrms_stage_badge($lead->stage) . '</h1>';
+    echo '<div class="page-head"><div><h1>' . esc_html($lead->name) . ' ' . mycrms_stage_badge($lead->stage) . ' ' . mycrms_temp_badge($lead) . '</h1>';
     echo '<p class="muted">' . esc_html($lead->phone) . ($lead->email ? ' · ' . esc_html($lead->email) : '') . ' · ' . esc_html(mycrms_sources()[$lead->source] ?? $lead->source) . ' · Assigned: ' . esc_html(mycrms_user_display((int) $lead->assigned_to)) . '</p></div>';
     echo '<div class="row-actions">';
     if (mycrms_can_edit_lead($lead)) {
@@ -2040,7 +2064,7 @@ function mycrms_page_pipeline(): void {
                 && !in_array($lead->stage, ['booked','rejected','junk'], true);
             $assignee = $lead->assigned_to ? get_userdata((int) $lead->assigned_to) : null;
             echo '<article class="kanban-card' . ($overdue ? ' overdue' : '') . '" draggable="true" data-lead="' . (int) $lead->id . '">';
-            echo '<a href="' . esc_url(mycrms_url('leads/' . $lead->id)) . '"><strong>' . esc_html($lead->name) . '</strong></a>';
+            echo '<a href="' . esc_url(mycrms_url('leads/' . $lead->id)) . '"><strong>' . esc_html($lead->name) . '</strong></a> ' . mycrms_temp_badge($lead);
             echo '<small>' . esc_html($lead->phone . ' · ' . ($lead->preferred_location ?: $lead->city)) . '</small>';
             if ($lead->budget_max) { echo '<small>Budget: ' . esc_html(mycrms_money($lead->budget_max)) . '</small>'; }
             echo '<small class="' . ($overdue ? 'danger' : '') . '">Next: ' . esc_html(mycrms_dt($lead->next_followup_at ?: $lead->site_visit_at)) . '</small>';
@@ -2697,6 +2721,7 @@ function mycrms_page_settings(): void {
     echo '<label data-setting-tab="general">Business Type'; mycrms_select('business_type', ['broker'=>'Broker','developer'=>'Developer','both'=>'Both (Broker + Developer)'], $s['business_type']); echo '</label>';
     echo '<label class="check" data-setting-tab="general"><input type="checkbox" name="daily_report_email" value="1"' . checked($s['daily_report_email'], '1', false) . '> Daily email report to Owner/Manager</label>';
 
+    echo '<label class="full" data-setting-tab="webhooks">Automation webhook allow-list<input name="webhook_allowlist" maxlength="500" placeholder="hooks.zapier.com, example.com" value="' . esc_attr((string) get_option('mycrm_webhook_allowlist','')) . '"><small>Hosts the automation "Send webhook" step may call (https only, comma separated). Empty = webhooks are blocked.</small></label>';
     echo '<div class="full settings-section" id="settings-whatsapp" data-setting-tab="whatsapp"><h2>WhatsApp</h2>';
     echo '<p><span class="badge ' . ($connected ? 'status-available' : 'stage-attempted') . '">'
         . ($connected ? 'Business API connected' : 'Not connected — Click-to-Chat is active') . '</span>';
@@ -3370,6 +3395,10 @@ add_action('admin_post_mycrms_save_settings', function () {
     foreach (['whatsapp_template','whatsapp_welcome_template','whatsapp_followup_template',
         'whatsapp_site_visit_template','whatsapp_property_template'] as $key) {
         $s[$key] = substr(sanitize_textarea_field(wp_unslash($_POST[$key] ?? '')), 0, 1000);
+    }
+    if (isset($_POST['webhook_allowlist'])) {
+        $hosts = array_filter(array_map(fn($h) => preg_replace('/[^a-z0-9.\-]/', '', strtolower(trim($h))), explode(',', (string) wp_unslash($_POST['webhook_allowlist']))));
+        update_option('mycrm_webhook_allowlist', implode(',', array_slice(array_unique($hosts), 0, 20)), false);
     }
     $s['whatsapp_business_number'] = substr(mycrms_request_text($_POST, 'whatsapp_business_number'), 0, 32);
     $s['whatsapp_phone_number_id'] = preg_replace('/\D+/', '', mycrms_request_text($_POST, 'whatsapp_phone_number_id'));
@@ -4623,10 +4652,10 @@ function mycrms_execute_action(string $type, array $config, $lead, $workflow, $r
         case 'webhook':
             $url = esc_url_raw((string) ($config['url'] ?? ''));
             $allow = array_filter(array_map('trim', explode(',', (string) get_option('mycrm_webhook_allowlist',''))));
-            if (!$url || ($allow && !in_array(wp_parse_url($url,PHP_URL_HOST),$allow,true))) {
-                return 'Webhook blocked: host is not allow-listed.';
+            if (!$url || !str_starts_with($url, 'https://') || !$allow || !in_array(wp_parse_url($url,PHP_URL_HOST),$allow,true)) {
+                return 'Webhook blocked: needs an https URL and a host in the allow-list (Settings → Webhooks).';
             }
-            $response = wp_remote_post($url,['timeout'=>10,'headers'=>['Content-Type'=>'application/json'],
+            $response = wp_safe_remote_post($url,['timeout'=>10,'headers'=>['Content-Type'=>'application/json'],
                 'body'=>wp_json_encode(['event'=>'mycrm_automation','lead_id'=>(int) $lead->id,
                     'stage'=>$lead->stage,'source'=>$lead->source])]);
             return is_wp_error($response) ? 'Webhook failed.' : 'Webhook sent.';
@@ -4839,6 +4868,8 @@ add_action('rest_api_init', function () {
         $device = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . mycrms_table('devices')
             . " WHERE token_hash=%s AND status='active'",hash('sha256',$token)));
         if (!$device) { return false; }
+        $lv = mycrms_user_level((int) $device->user_id);
+        if ($lv < 1 || $lv > 4 || get_user_meta((int) $device->user_id, 'mycrm_active', true) === '0') { return false; } // revoked user = dead token
         $req->set_param('_device_id',(int) $device->id);
         $req->set_param('_device_user_id',(int) $device->user_id);
         return true;
@@ -4885,12 +4916,18 @@ add_action('rest_api_init', function () {
                 if ($dup) { return ['status'=>'ok','call_id'=>(int) $dup->id,'matched_lead_id'=>(int) $dup->lead_id,'unmatched'=>!(int) $dup->lead_id,'duplicate'=>true]; }
             }
             $lead = mycrms_find_duplicate($phone);
+            if ($lead) { // a phone may only log onto leads its own user may access
+                $du = (int) $req->get_param('_device_user_id'); $dl = mycrms_user_level($du);
+                $ok = $dl <= 2 || ($dl === 3 && ((int) $lead->assigned_to === $du || ((int) get_user_meta($du,'mycrm_team_id',true) > 0 && (int) $lead->team_id === (int) get_user_meta($du,'mycrm_team_id',true))))
+                    || ($dl === 4 && (int) $lead->assigned_to === $du);
+                if (!$ok) { $lead = null; }
+            }
             $wpdb->insert(mycrms_table('calls'),[
                 'lead_id'=>$lead ? (int) $lead->id : 0,'user_id'=>(int) $req->get_param('_device_user_id'),
                 'direction'=>sanitize_key((string) $req->get_param('direction')) === 'incoming' ? 'incoming' : 'outgoing',
-                'disposition'=>sanitize_key((string) $req->get_param('disposition')) ?: 'connected',
+                'disposition'=>(in_array(sanitize_key((string) $req->get_param('disposition')), ['connected','rnr','busy','switched_off','call_later','callback','wrong_number','not_interested','interested','meeting_fixed','price_high','send_whatsapp','send_email','do_not_call'], true) ? sanitize_key((string) $req->get_param('disposition')) : 'connected'),
                 'duration_seconds'=>max(0,min(86400,(int) $req->get_param('duration_seconds'))),
-                'notes'=>sanitize_textarea_field((string) $req->get_param('notes')),
+                'notes'=>mb_substr(sanitize_textarea_field((string) $req->get_param('notes')),0,1000),
                 'provider'=>'companion','provider_call_id'=>substr(sanitize_text_field((string) $req->get_param('provider_call_id')),0,120),
                 'consent'=>!empty($req->get_param('consent')) ? 1 : 0,
                 'device_id'=>(int) $req->get_param('_device_id'),
@@ -5085,7 +5122,11 @@ add_filter('upgrader_pre_download', function ($reply, $package, $upgrader, $hook
             $file = download_url($package, 60);
         }
         if (is_wp_error($file)) { return $file; }
-        if (!empty($manifest['sha256']) && !hash_equals($manifest['sha256'], hash_file('sha256', $file))) {
+        if (empty($manifest['sha256'])) {
+            @unlink($file);
+            return new WP_Error('mycrms_checksum', 'This release has no .sha256 asset. Attach mycrm-standalone-X.Y.Z.zip.sha256 to the GitHub Release. Update stopped.');
+        }
+        if (!hash_equals($manifest['sha256'], hash_file('sha256', $file))) {
             @unlink($file);
             return new WP_Error('mycrms_checksum', 'MyCRM update checksum verification failed. Update stopped.');
         }

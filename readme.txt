@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.9.10
+Stable tag: 1.10.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,11 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.10.0 =
+* Security: phone call events only attach to leads the phone's user may access; revoked/inactive users' phones stop working; automation webhooks need an https allow-listed host (Settings > Webhooks); updates require a .sha256 release asset.
+* New: Hot / Warm / Cold lead temperature (rule-based) on leads list, pipeline and lead page; hover shows why.
+* Android app: pairing link asks for confirmation, https required (local hosts allowed), per-call sync saving, number-based recording match, fallback folders, battery button.
 
 = 1.9.10 =
 * Calendar: Week view (default) and Month view, Prev / Today / Next, jump to any date (old weeks/months included), your last view is remembered. Week view lists every follow-up, site visit and call with time and lead; month cells open that week.

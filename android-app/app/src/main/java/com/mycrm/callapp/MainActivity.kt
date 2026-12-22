@@ -47,6 +47,13 @@ class MainActivity : Activity() {
         col.addView(Button(this).apply { text = "Save folder"; setOnClickListener { store.folder = folder.text.toString().trim(); toast("Folder saved") } })
         col.addView(Button(this).apply { text = "Allow permissions"; setOnClickListener { askPermissions() } })
         col.addView(Button(this).apply { text = "Sync now"; setOnClickListener { Scheduler.now(this@MainActivity); toast("Sync started"); refresh() } })
+        col.addView(Button(this).apply {
+            text = "Allow background sync (battery)"
+            setOnClickListener {
+                try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
+                catch (e: Exception) { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            }
+        })
         col.addView(Button(this).apply { text = "Disconnect"; setOnClickListener { Scheduler.stop(this@MainActivity); store.clear(); refresh(); toast("Disconnected") } })
         setContentView(ScrollView(this).apply { addView(col) })
         handleLink(intent)
@@ -59,9 +66,17 @@ class MainActivity : Activity() {
     private fun handleLink(i: Intent?) {
         val d = i?.data ?: return
         if (d.scheme != "mycrmapp") return
-        d.getQueryParameter("server")?.let { server.setText(it) }
-        d.getQueryParameter("code")?.let { code.setText(it) }
-        if (server.text.isNotBlank() && code.text.isNotBlank()) connect()
+        // Never auto-connect from a link: a phishing link could point the phone at another server.
+        val s = d.getQueryParameter("server")?.trim()?.trimEnd('/') ?: return
+        val c = d.getQueryParameter("code")?.trim() ?: return
+        if (!serverAllowed(s)) { toast("Link refused: server must use https"); return }
+        server.setText(s); code.setText(c)
+        val host = try { java.net.URI(s).host ?: s } catch (e: Exception) { s }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Connect to this CRM?")
+            .setMessage("This phone will send call details and recordings to:\n\n$host\n\nOnly continue if you opened this link from your own company CRM.")
+            .setPositiveButton("Connect") { _, _ -> connect() }
+            .setNegativeButton("Cancel", null).show()
     }
 
     private fun refresh() {
@@ -73,6 +88,7 @@ class MainActivity : Activity() {
         val s = server.text.toString().trim().trimEnd('/')
         val c = code.text.toString().trim().uppercase()
         if (s.isEmpty() || c.isEmpty()) { toast("Enter server and code"); return }
+        if (!serverAllowed(s)) { toast("Server must start with https://"); return }
         thread {
             try {
                 val r = Api(s).postJson("devices/pair", JSONObject().put("pairing_code", c).put("name", name.text.toString().trim()))
@@ -92,7 +108,12 @@ class MainActivity : Activity() {
     /** Do not back-fill old call history: start from the newest call-log row at pairing time. */
     private fun initLastCallId() {
         if (checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return
-        contentResolver.query(android.provider.CallLog.Calls.CONTENT_URI, arrayOf(android.provider.CallLog.Calls._ID), null, null, "_id DESC LIMIT 1")
+        val args = android.os.Bundle().apply {
+            putStringArray(android.content.ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(android.provider.CallLog.Calls._ID))
+            putInt(android.content.ContentResolver.QUERY_ARG_SORT_DIRECTION, android.content.ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
+            putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, 1)
+        }
+        contentResolver.query(android.provider.CallLog.Calls.CONTENT_URI, arrayOf(android.provider.CallLog.Calls._ID), args, null)
             ?.use { if (it.moveToFirst()) store.lastCallId = it.getLong(0) }
     }
 

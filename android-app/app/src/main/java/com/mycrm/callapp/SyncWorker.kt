@@ -45,7 +45,8 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
         val cols = arrayOf(CallLog.Calls._ID, CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION)
         val last = store.lastCallId
         val pending = store.pending.toMutableSet()
-        applicationContext.contentResolver.query(
+        var maxSaved = last
+        try { applicationContext.contentResolver.query(
             CallLog.Calls.CONTENT_URI, cols, "${CallLog.Calls._ID} > ?", arrayOf(last.toString()), "${CallLog.Calls._ID} ASC"
         )?.use { c ->
             var maxId = last
@@ -65,15 +66,17 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
                 if (r.code !in 200..299) throw RuntimeException("call-events HTTP ${r.code}")
                 if (dur > 0) pending.add("$id|${r.json.optLong("call_id")}|${start + dur * 1000}|$number")
                 maxId = id
+                // Save after every row: a later failure must not lose calls the server already has.
+                store.pending = pending; store.lastCallId = maxId; maxSaved = maxId
             }
             store.lastCallId = maxId
         } ?: throw SecurityException("Call log permission missing")
-        // First run: do not back-fill the whole history.
-        store.pending = pending
+        } finally { store.pending = pending; if (maxSaved > last) store.lastCallId = maxSaved }
     }
 
     private fun uploadRecordings(api: Api) {
-        val dir = File(store.folder)
+        val dir = listOf(store.folder) .plus(CANDIDATES).map { File(it) }.firstOrNull { it.isDirectory && it.canRead() }
+        if (dir == null) { store.status = "Recording folder not found. Set it in the CRM (Mobile App page)."; return }
         val files = dir.listFiles { f -> f.isFile && f.extension.lowercase() in EXT } ?: return
         val left = store.pending.toMutableSet()
         for (entry in store.pending) {
@@ -82,8 +85,11 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
             val end = parts[2].toLongOrNull() ?: continue
             // Dialers finish writing a few seconds after hangup; wait up to 2 min, give up after 6 h.
             val age = System.currentTimeMillis() - end
-            if (age > 6 * 3600_000L) { left.remove(entry); continue }
-            val match = files.filter { Math.abs(it.lastModified() - end) <= 3 * 60_000L && it.length() > 0 }
+            if (age > 24 * 3600_000L) { left.remove(entry); continue }
+            val digits = (parts.getOrNull(3) ?: "").filter { it.isDigit() }.takeLast(10)
+            val near = files.filter { Math.abs(it.lastModified() - end) <= 3 * 60_000L && it.length() > 0 }
+            // Prefer a file whose name contains the caller's number; fall back to nearest in time.
+            val match = (near.filter { digits.length >= 7 && it.name.filter { ch -> ch.isDigit() }.contains(digits) }.ifEmpty { near })
                 .minByOrNull { Math.abs(it.lastModified() - end) } ?: continue
             if (System.currentTimeMillis() - match.lastModified() < 20_000L) continue
             val r = api.upload("devices/recordings/upload", mapOf("call_id" to serverId.toString()), match)
@@ -92,5 +98,10 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
         store.pending = left
     }
 
-    companion object { val EXT = setOf("mp3", "m4a", "wav", "ogg", "amr", "aac", "3gp", "opus") }
+    companion object {
+        val CANDIDATES = listOf("/storage/emulated/0/Recordings/Call", "/storage/emulated/0/Recordings/Call recordings",
+            "/storage/emulated/0/MIUI/sound_recorder/call_rec", "/storage/emulated/0/Call", "/storage/emulated/0/CallRecordings",
+            "/storage/emulated/0/Music/Recordings/Call Recordings", "/storage/emulated/0/Sounds/CallRecord", "/storage/emulated/0/Record/Call")
+        val EXT = setOf("mp3", "m4a", "wav", "ogg", "amr", "aac", "3gp", "opus")
+    }
 }
