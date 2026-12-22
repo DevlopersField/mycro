@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.9.5
+ * Version: 1.9.6
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.9.5');
+define('MYCRMS_VERSION', '1.9.6');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -75,7 +75,7 @@ function mycrms_settings(): array {
         'whatsapp_connection_status'=>'not_connected','whatsapp_display_number'=>'',
         'whatsapp_last_tested_at'=>'','delete_data_on_uninstall'=>'0',
         'webhook_key'=>'','daily_report_email'=>'0','update_manifest_url'=>'','update_public_key'=>'','github_repo'=>'DevlopersField/mycro','github_token'=>'',
-        'recording_path'=>'/storage/emulated/0/Recordings/Call','apk_url'=>''];
+        'recording_path'=>'/storage/emulated/0/Recordings/Call','apk_url'=>'','apk_meta'=>[]];
     // Only current settings are returned; legacy keys from older builds are ignored.
     return array_intersect_key(wp_parse_args((array) get_option('mycrm_settings', []), $defaults), $defaults);
 }
@@ -643,6 +643,7 @@ add_filter('template_include', function ($template) {
     $route = get_query_var('mycrm_route', null);
     if ($route === null) { return $template; }
     if (in_array(trim((string) $route, '/'), ['manifest.webmanifest','sw.js','offline'], true)) { mycrms_pwa_output(trim((string) $route, '/')); }
+    if (trim((string) $route, '/') === 'app.apk') { mycrms_apk_output(); }
     mycrms_render_app((string) $route); exit;
 });
 add_action('after_setup_theme', function () {
@@ -2737,7 +2738,9 @@ function mycrms_page_settings(): void {
     echo '<div class="full" data-setting-tab="callapp"><h2>Mobile App</h2>'
         . '<p class="muted">Android companion app: logs calls and uploads recordings to the lead timeline. Step-by-step help is on the <a href="' . esc_url(mycrms_url('call-app')) . '">Call App</a> page and in the <a href="' . esc_url(mycrms_url('guide')) . '">Guide</a>.</p>'
         . '<label>Phone recording folder path<input name="recording_path" maxlength="200" value="' . esc_attr($s['recording_path']) . '" placeholder="/storage/emulated/0/Recordings/Call"><small>The folder on the phone where its dialer saves call recordings. The app watches this folder and uploads new files. Samsung: <code>/storage/emulated/0/Recordings/Call</code> · Xiaomi: <code>/storage/emulated/0/MIUI/sound_recorder/call_rec</code> · Google Dialer: <code>/storage/emulated/0/Recordings</code>.</small></label>'
-        . '<label>APK download URL (HTTPS)<input type="url" name="apk_url" value="' . esc_attr($s['apk_url']) . '" placeholder="https://…/mycrm-companion.apk"><small>Link to your signed companion APK (for example a GitHub Release asset). Shown as the Download button on the Call App page.</small></label></div>';
+        . '<label>Upload the APK to this server<input type="file" name="apk_file" accept=".apk,application/vnd.android.package-archive"><small>' . (mycrms_apk_info() ? 'Current file: <strong>' . esc_html(mycrms_apk_info()['size_h']) . '</strong>, uploaded ' . esc_html(mycrms_apk_info()['when']) . '. SHA-256 <code>' . esc_html(substr(mycrms_apk_info()['sha256'], 0, 16)) . '…</code> Uploading a new file replaces it.' : 'No APK uploaded yet.') . ' Max size: ' . esc_html(size_format(wp_max_upload_size())) . '. Logged-in CRM users download it from the Mobile App page.</small></label>'
+        . (mycrms_apk_info() ? '<label class="check"><input type="checkbox" name="remove_apk" value="1"> Remove uploaded APK</label>' : '')
+        . '<label>Or external APK link (HTTPS, used only if no file is uploaded)<input type="url" name="apk_url" value="' . esc_attr($s['apk_url']) . '" placeholder="https://…/mycrm-companion.apk"><small>Link to your signed companion APK (for example a GitHub Release asset). Shown as the Download button on the Call App page.</small></label></div>';
     echo '<div class="full" data-setting-tab="advanced"><h2>Updates Source</h2>'
         . '<p class="muted">GitHub releases are checked automatically (public repo needs no token). Optional: an HTTPS release manifest and RSA public key as a fallback. Updates appear in WordPress Plugins only when the manifest signature and ZIP SHA-256 verify. Keep the previous ZIP and a site backup for rollback.</p>'
         . '<label>GitHub Repository<input name="github_repo" value="' . esc_attr($s['github_repo'] ?? 'DevlopersField/mycro') . '"></label>'
@@ -3392,6 +3395,12 @@ add_action('admin_post_mycrms_save_settings', function () {
     $s['recording_path'] = preg_match('#^/[A-Za-z0-9 _./()\-]{1,198}$#', $rpath) && !str_contains($rpath, '..') ? $rpath : '/storage/emulated/0/Recordings/Call';
     $apk = esc_url_raw(trim(mycrms_request_text($_POST, 'apk_url')));
     $s['apk_url'] = str_starts_with($apk, 'https://') ? $apk : '';
+    if (!empty($_POST['remove_apk'])) { mycrms_apk_remove(); $s['apk_meta'] = []; mycrms_audit('apk_removed', 'settings', 0); }
+    if (!empty($_FILES['apk_file']['name']) && (int) ($_FILES['apk_file']['error'] ?? 4) !== UPLOAD_ERR_NO_FILE) {
+        $res = mycrms_apk_store($_FILES['apk_file']);
+        if (is_wp_error($res)) { mycrms_notice_redirect('settings', $res->get_error_message(), true); }
+        $s['apk_meta'] = $res; mycrms_audit('apk_uploaded', 'settings', 0, $res['sha256']);
+    }
     $s['daily_report_email'] = !empty($_POST['daily_report_email']) ? '1' : '0';
     $manifest_url = esc_url_raw(mycrms_request_text($_POST, 'update_manifest_url'));
     $s['update_manifest_url'] = str_starts_with($manifest_url, 'https://') ? $manifest_url : '';
@@ -5392,7 +5401,7 @@ function mycrms_page_call_app(): void {
     if (!is_ssl() && !in_array(wp_parse_url(home_url(), PHP_URL_HOST), ['localhost','127.0.0.1'], true) && !str_ends_with((string) wp_parse_url(home_url(), PHP_URL_HOST), '.local')) {
         echo '<div class="guide-note">This site is not using HTTPS. The phone app sends its token and recordings over the network — enable HTTPS before real use.</div>';
     }
-    $apk = (string) $s['apk_url'];
+    $apk = mycrms_apk_info() ? mycrms_url('app.apk') : (string) $s['apk_url'];
     $presets = ['Samsung'=>'/storage/emulated/0/Recordings/Call','Xiaomi / Redmi / Poco'=>'/storage/emulated/0/MIUI/sound_recorder/call_rec','Google Dialer / Pixel'=>'/storage/emulated/0/Recordings','OnePlus / Oppo / Realme'=>'/storage/emulated/0/Music/Recordings/Call Recordings','Vivo / iQOO'=>'/storage/emulated/0/Record/Call'];
     $pair_link = $code ? 'mycrmapp://pair?server=' . rawurlencode(home_url('/')) . '&code=' . rawurlencode($code) : '';
     echo '<div class="grid-2 steps-grid">';
@@ -5411,8 +5420,8 @@ function mycrms_page_call_app(): void {
             . '<label>APK link<span class="secret-field"><input id="apk-link" readonly value="' . esc_attr($apk) . '"><button class="btn btn-ghost btn-small" type="button" data-copy-target="apk-link">Copy</button></span></label>';
     } else {
         echo '<p class="muted">The APK is not published yet. Download, Share and WhatsApp buttons appear here once the link is added.</p>' . ($level === 1
-            ? '<p><a class="btn btn-ghost" href="' . esc_url(mycrms_url('settings')) . '">Add the APK link in Settings → Mobile App</a></p>'
-            : '<p class="muted">Ask the Owner to add the APK link.</p>');
+            ? '<p><a class="btn btn-ghost" href="' . esc_url(mycrms_url('settings')) . '">Upload the APK in Settings → Mobile App</a></p>'
+            : '<p class="muted">Ask the Owner to upload the APK.</p>');
     }
     echo '</section>';
     // Connect
@@ -5576,7 +5585,7 @@ function mycrms_page_guide(): void {
         . '<p class="muted">Not sure? Open the phone’s Files app, find where the last call recording is, and put that exact path in <strong>Settings → Mobile App</strong> (Owner). Phones that use this path get it automatically from the server.</p>';
     mycrms_guide_shot('settings-callapp.jpg','Settings → Mobile App: the Owner sets the default recording folder and the APK download link.');
     echo '<h3>If a recording does not appear</h3><ul><li>Check the phone shows as <em>Connected</em> with a recent “Last seen”.</li><li>Open the recording folder in Files and make sure the file is there and ends in mp3, m4a, wav, amr, aac, ogg or 3gp (max 25 MB).</li><li>Battery saver can stop the app — set it to “Unrestricted”.</li><li>Lost phone? Press <strong>Disconnect</strong> next to it — it stops working immediately.</li></ul>'
-        . '<h3>Need the APK?</h3><p>The Android source is in the GitHub repo (<code>android-app/</code>). On GitHub open <em>Actions → Build Android APK → Run workflow</em>, download <code>mycrm-call-app-apk</code>, host the <code>.apk</code> (for example as a Release asset) and paste its link in <strong>Settings → Mobile App</strong>.</p>'
+        . '<h3>Need the APK?</h3><p>The Android source is in the GitHub repo (<code>android-app/</code>). On GitHub open <em>Actions → Build Android APK → Run workflow</em>, download <code>mycrm-call-app-apk</code>, then upload that <code>.apk</code> in <strong>Settings → Mobile App → Upload the APK to this server</strong>. It is stored on this server; team members log in, open Mobile App and press <strong>Download APK</strong> (a file named <code>mycrm-call-app.apk</code>).</p>'
         . '<div class="guide-note">Recording calls may need the other person’s consent under local law. Tell customers calls may be recorded, and respect Do Not Call requests.</div></section>';
 
     echo '<section class="card" id="whatsapp"><h2>WhatsApp</h2><p><strong>Click-to-Chat</strong> (works now): the WhatsApp button on a lead opens WhatsApp with your template filled in. Templates and your business number are in Settings → WhatsApp. Placeholders: <code>{name}</code> <code>{property}</code> <code>{business_number}</code>.</p>'
@@ -5689,4 +5698,67 @@ function mycrms_device_time($value): string {
         return get_date_from_gmt(str_replace('T', ' ', rtrim($v, 'Z')));
     }
     return $v;
+}
+
+
+/* ---------------- Hosted APK (v1.9.6) ---------------- */
+function mycrms_apk_dir(): string {
+    $u = wp_upload_dir();
+    $dir = trailingslashit($u['basedir']) . 'mycrm-private/app';
+    if (!is_dir($dir)) {
+        wp_mkdir_p($dir);
+        @file_put_contents($dir . '/index.php', "<?php // Silence is golden.\n");
+        @file_put_contents(dirname($dir) . '/.htaccess', "Require all denied\nDeny from all\n");
+    }
+    return $dir;
+}
+function mycrms_apk_path(): string {
+    // Random file name: nginx ignores .htaccess, so the name itself must be unguessable.
+    $f = preg_replace('/[^A-Za-z0-9._-]/', '', (string) (mycrms_settings()['apk_meta']['file'] ?? ''));
+    return mycrms_apk_dir() . '/' . ($f !== '' ? $f : 'none.dat');
+}
+/** @return array{size_h:string,when:string,sha256:string,size:int}|null */
+function mycrms_apk_info(): ?array {
+    $m = (array) (mycrms_settings()['apk_meta'] ?? []);
+    $path = mycrms_apk_path();
+    if (!$m || !is_file($path)) { return null; }
+    return ['size'=>(int) filesize($path),'size_h'=>size_format((int) filesize($path), 1),'sha256'=>(string) ($m['sha256'] ?? ''),'when'=>mycrms_dt((string) ($m['uploaded_at'] ?? ''))];
+}
+function mycrms_apk_remove(): void { $p = mycrms_apk_path(); if (is_file($p) && basename($p) !== 'none.dat') { @unlink($p); } }
+/** Validate and store an uploaded APK. Owner only (caller checks). */
+function mycrms_apk_store(array $file) {
+    if (mycrms_level() !== 1) { return new WP_Error('apk', 'Only the Owner can upload the APK.'); }
+    if (!empty($file['error'])) { return new WP_Error('apk', 'APK upload failed (error ' . (int) $file['error'] . '). Check the server upload limit.'); }
+    $tmp = (string) ($file['tmp_name'] ?? '');
+    if ($tmp === '' || !is_uploaded_file($tmp)) { return new WP_Error('apk', 'No file received.'); }
+    if (strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION)) !== 'apk') { return new WP_Error('apk', 'File must end in .apk.'); }
+    if ((int) $file['size'] > 150 * MB_IN_BYTES) { return new WP_Error('apk', 'APK is larger than 150 MB.'); }
+    $fh = @fopen($tmp, 'rb'); $magic = $fh ? fread($fh, 4) : ''; if ($fh) { fclose($fh); }
+    if ($magic !== "PK\x03\x04") { return new WP_Error('apk', 'This is not a valid APK (zip) file.'); }
+    if (class_exists('ZipArchive')) {
+        $z = new ZipArchive();
+        if ($z->open($tmp) !== true || $z->locateName('AndroidManifest.xml') === false) { return new WP_Error('apk', 'APK has no AndroidManifest.xml.'); }
+        $z->close();
+    }
+    mycrms_apk_remove();
+    $fname = 'app-' . wp_generate_password(32, false) . '.dat';
+    $dest = mycrms_apk_dir() . '/' . $fname;
+    if (!@move_uploaded_file($tmp, $dest)) { return new WP_Error('apk', 'Could not save the APK on the server.'); }
+    @chmod($dest, 0644);
+    return ['file'=>$fname,'sha256'=>hash_file('sha256', $dest),'uploaded_at'=>mycrms_now(),'uploaded_by'=>get_current_user_id()];
+}
+/** Download the hosted APK. Logged-in CRM users (Owner..Sales) only. */
+function mycrms_apk_output(): void {
+    if (!is_user_logged_in()) { mycrms_redirect('login'); }
+    if (mycrms_level() < 1 || mycrms_level() > 4) { wp_die('No access.', '', 403); }
+    $path = mycrms_apk_path();
+    if (!mycrms_apk_info()) { wp_die('The APK has not been uploaded yet. Ask the Owner.', 'APK not available', 404); }
+    nocache_headers();
+    header('Content-Type: application/vnd.android.package-archive');
+    header('Content-Disposition: attachment; filename="mycrm-call-app.apk"');
+    header('Content-Length: ' . filesize($path));
+    header('X-Content-Type-Options: nosniff');
+    while (ob_get_level()) { ob_end_clean(); }
+    readfile($path);
+    exit;
 }

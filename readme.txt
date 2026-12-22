@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.9.5
+Stable tag: 1.9.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,9 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.9.6 =
+* APK is hosted on your own server: Owner uploads it in Settings -> Mobile App (validated .apk, unguessable private file name, SHA-256 shown). Logged-in CRM users download it as mycrm-call-app.apk from the Mobile App page (Download / Share / WhatsApp / Copy link). Replace or remove anytime.
 
 = 1.9.5 =
 * QA: Booked now needs a deal value; deleting a lead also removes its call recordings and tags.
