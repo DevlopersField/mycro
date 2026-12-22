@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.8.0
+ * Version: 1.8.2
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.8.0');
+define('MYCRMS_VERSION', '1.8.2');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -3791,8 +3791,7 @@ function mycrms_automation_editor(?int $id): void {
         'config'=>['target'=>'assignee','title'=>'New lead','body'=>'Call {name}'],'next'=>'done'],
         ['id'=>'done','type'=>'end','config'=>[],'next'=>'']]], JSON_PRETTY_PRINT);
     echo '<div class="page-head"><div><h1>' . ($workflow ? 'Edit Workflow' : 'New Workflow') . '</h1>'
-        . '<p class="subtitle">Vanilla node-list builder with branching. Visual canvas polish is planned for v1.6; '
-        . 'the graph format is future-ready.</p></div><a class="btn btn-ghost" href="'
+        . '<p class="subtitle">Visual workflow: click a step to edit it, drag to move, use the arrows to follow the flow. Always Dry Run before Publish.</p></div><a class="btn btn-ghost" href="'
         . esc_url(mycrms_url('automations')) . '">Back</a></div>';
     echo '<form class="card" method="post" action="' . esc_url(admin_url('admin-post.php')) . '" id="workflow-form">'
         . '<input type="hidden" name="action" value="mycrms_save_workflow">'
@@ -3801,13 +3800,12 @@ function mycrms_automation_editor(?int $id): void {
     echo '<div class="form-grid"><label>Workflow Name <span class="required">*</span><input name="name" required value="'
         . esc_attr($workflow->name ?? '') . '"></label>'
         . '<label>Description<input name="description" value="' . esc_attr($workflow->description ?? '') . '"></label></div>';
-    echo '<h2>Nodes</h2><div id="node-list" aria-live="polite"></div>';
-    echo '<div class="filters"><label>Add Node<select id="new-node-type">';
+        echo '<div class="filters"><label>Add Node<select id="new-node-type">';
     foreach (array_merge(...array_values(mycrms_node_registry())) as $type) {
         echo '<option value="' . esc_attr($type) . '">' . esc_html(str_replace('_',' ',$type)) . '</option>';
     }
-    echo '</select></label><button class="btn btn-ghost" type="button" id="add-node">Add Node</button></div>';
-    echo '<div class="flow-canvas" id="flow-canvas"><svg class="flow-lines"></svg></div>';
+    echo '</select></label><button class="btn btn-ghost" type="button" id="add-node">Add Node</button><button class="btn btn-ghost" type="button" id="arrange-nodes">Auto-arrange</button></div>';
+    echo '<div class="flow-canvas" id="flow-canvas" data-registry="' . esc_attr(wp_json_encode(mycrms_node_registry())) . '" data-stages="' . esc_attr(wp_json_encode(mycrms_stages())) . '"></div>';
     echo '<details><summary>Advanced graph JSON</summary><label>Graph JSON<textarea id="graph-json" name="graph_json" rows="18">'
         . esc_textarea($graph) . '</textarea></label></details>';
     echo '<p class="muted">Node registry: triggers, if/else, switch, waits, assignment, stage, tags, follow-up, '
@@ -4967,11 +4965,6 @@ function mycrms_github_headers(string $accept = 'application/vnd.github+json'): 
 }
 function mycrms_github_release(): ?array {
     try {
-        if (empty(mycrms_settings()['github_token'])) {
-            $GLOBALS['mycrms_update_error'] = 'GitHub token is not saved, so the private release cannot be checked. Add a fine-grained token (Contents: read-only) in Settings > Advanced, then check again. Current version v' . MYCRMS_VERSION . ' is unchanged.';
-            set_transient('mycrms_github_release', ['version'=>'0.0.0','error'=>'token_missing'], 10 * MINUTE_IN_SECONDS);
-            return null;
-        }
         $repo = trim((string) (mycrms_settings()['github_repo'] ?? 'DevlopersField/mycro'));
         if (!preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', $repo)) { return null; }
         $cached = get_transient('mycrms_github_release');
@@ -4982,7 +4975,7 @@ function mycrms_github_release(): ?array {
             $code = is_wp_error($response) ? 0 : wp_remote_retrieve_response_code($response);
             $GLOBALS['mycrms_update_error'] = 'Could not check GitHub for updates'
                 . (is_wp_error($response) ? ' (' . $response->get_error_message() . ')'
-                    : ' (HTTP ' . $code . ($code === 404 ? ' - no release found or token cannot access the private repo' : '') . ')')
+                    : ' (HTTP ' . $code . ($code === 404 ? ' - no release found, or repo is private and needs a token in Settings > Advanced' : '') . ')')
                 . '. Current version v' . MYCRMS_VERSION . ' is unchanged.';
             set_transient('mycrms_github_release', ['version'=>'0.0.0'], 5 * MINUTE_IN_SECONDS);
             return null;
@@ -5098,9 +5091,12 @@ function mycrms_render_calendar(): void {
         $month = mycrms_request_text($_GET, 'month', current_time('Y-m'));
         if (!preg_match('/^\d{4}-\d{2}$/', $month)) { $month = current_time('Y-m'); }
         $start = $month . '-01'; $days = (int) date('t', strtotime($start));
-        $fu = $wpdb->get_results($wpdb->prepare('SELECT DATE(due_at) d, COUNT(*) c FROM ' . mycrms_table('followups') . " WHERE status='pending' AND due_at>=%s AND due_at<%s GROUP BY DATE(due_at)", $start, date('Y-m-d', strtotime($start . ' +1 month'))), OBJECT_K);
-        $sv = $wpdb->get_results($wpdb->prepare('SELECT DATE(site_visit_at) d, COUNT(*) c FROM ' . mycrms_table('leads') . ' WHERE site_visit_at>=%s AND site_visit_at<%s GROUP BY DATE(site_visit_at)', $start, date('Y-m-d', strtotime($start . ' +1 month'))), OBJECT_K);
-        echo '<div class="card"><h2>Calendar — ' . esc_html(date('F Y', strtotime($start))) . '</h2><div class="calendar-grid">';
+        [$sw, $sp] = mycrms_scope_where('l');
+        $end = date('Y-m-d', strtotime($start . ' +1 month'));
+        $fu = $wpdb->get_results($wpdb->prepare('SELECT DATE(f.due_at) d, COUNT(*) c FROM ' . mycrms_table('followups') . ' f JOIN ' . mycrms_table('leads') . " l ON l.id=f.lead_id WHERE f.status='pending' AND f.due_at>=%s AND f.due_at<%s AND $sw GROUP BY DATE(f.due_at)", array_merge([$start, $end], $sp)), OBJECT_K);
+        $sv = $wpdb->get_results($wpdb->prepare('SELECT DATE(l.site_visit_at) d, COUNT(*) c FROM ' . mycrms_table('leads') . " l WHERE l.site_visit_at>=%s AND l.site_visit_at<%s AND $sw GROUP BY DATE(l.site_visit_at)", array_merge([$start, $end], $sp)), OBJECT_K);
+        $prev = date('Y-m', strtotime($start . ' -1 month')); $next = date('Y-m', strtotime($start . ' +1 month'));
+        echo '<div class="card"><h2>Calendar — ' . esc_html(date('F Y', strtotime($start))) . '</h2><p><a class="btn" href="' . esc_url(add_query_arg('month', $prev)) . '">&larr; Prev</a> <a class="btn" href="' . esc_url(add_query_arg('month', current_time('Y-m'))) . '">Today</a> <a class="btn" href="' . esc_url(add_query_arg('month', $next)) . '">Next &rarr;</a></p><div class="calendar-grid">';
         for ($i=1;$i<=$days;$i++) { $d=sprintf('%s-%02d',$month,$i);
             echo '<a class="calendar-day' . ($d===current_time('Y-m-d')?' today':'') . '" href="' . esc_url(mycrms_url('follow-ups',['tab'=>'all','date'=>$d])) . '"><strong>' . $i . '</strong>'
                 . '<small>Follow-ups: ' . (int)($fu[$d]->c ?? 0) . '</small><small>Site visits: ' . (int)($sv[$d]->c ?? 0) . '</small></a>'; }
@@ -5110,14 +5106,21 @@ function mycrms_render_calendar(): void {
 
 add_action('admin_post_mycrms_calendar_ics', function () {
     try {
-        if (!is_user_logged_in() || !mycrms_can_use()) { wp_die('Login required.'); }
+        if (!is_user_logged_in() || !mycrms_can_use()) { wp_die('Login required.', '', 403); }
         global $wpdb;
+        [$sw, $sp] = mycrms_scope_where('l');
+        $rows = $wpdb->get_results($wpdb->prepare('SELECT f.id,f.title,f.due_at,l.name FROM ' . mycrms_table('followups') . ' f JOIN ' . mycrms_table('leads') . " l ON l.id=f.lead_id WHERE f.status='pending' AND $sw ORDER BY f.due_at LIMIT 500", $sp));
+        $visits = $wpdb->get_results($wpdb->prepare('SELECT l.id,l.name,l.site_visit_at FROM ' . mycrms_table('leads') . " l WHERE l.site_visit_at >= %s AND $sw ORDER BY l.site_visit_at LIMIT 500", array_merge([current_time('Y-m-d 00:00:00')], $sp)));
+        nocache_headers();
         header('Content-Type: text/calendar; charset=utf-8');
         header('Content-Disposition: attachment; filename="mycrm-calendar.ics"');
+        $esc = fn($t) => str_replace(["\\", ';', ',', "\r", "\n"], ["\\\\", '\\;', '\\,', ' ', ' '], (string) $t);
         echo "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//MyCRM//EN\r\n";
-        $rows = $wpdb->get_results('SELECT f.id,f.title,f.due_at,l.name FROM ' . mycrms_table('followups') . ' f JOIN ' . mycrms_table('leads') . " l ON l.id=f.lead_id WHERE f.status='pending' ORDER BY f.due_at LIMIT 500");
+        foreach ((array)$visits as $v) {
+            echo "BEGIN:VEVENT\r\nUID:visit-" . (int)$v->id . "@mycrm\r\nDTSTAMP:" . gmdate('Ymd\THis\Z') . "\r\nDTSTART:" . gmdate('Ymd\THis\Z', strtotime($v->site_visit_at)) . "\r\nSUMMARY:" . $esc('Site visit - ' . $v->name) . "\r\nEND:VEVENT\r\n";
+        }
         foreach ((array)$rows as $r) {
-            echo "BEGIN:VEVENT\r\nUID:followup-" . (int)$r->id . "@mycrm\r\nDTSTART:" . gmdate('Ymd\THis\Z', strtotime($r->due_at)) . "\r\nSUMMARY:" . str_replace(["\r","\n"], ' ', $r->title . ' - ' . $r->name) . "\r\nEND:VEVENT\r\n";
+            echo "BEGIN:VEVENT\r\nUID:followup-" . (int)$r->id . "@mycrm\r\nDTSTAMP:" . gmdate('Ymd\THis\Z') . "\r\nDTSTART:" . gmdate('Ymd\THis\Z', strtotime($r->due_at)) . "\r\nSUMMARY:" . $esc($r->title . ' - ' . $r->name) . "\r\nEND:VEVENT\r\n";
         }
         echo "END:VCALENDAR\r\n"; exit;
     } catch (Throwable $e) { error_log('MyCRM ICS failed: ' . $e->getMessage()); wp_die('Calendar export failed safely.'); }

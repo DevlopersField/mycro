@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.8.0
+Stable tag: 1.8.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,15 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.8.2 =
+* Security: calendar and .ics export now respect role/team/CP scope (previously leaked all follow-ups).
+* Calendar: month navigation; .ics now includes site visits.
+* Updater: works on public repo without token.
+* Automations: new visual workflow canvas (linked nodes, connector lines, inspector, auto-arrange). Old canvas never drew lines.
+
+= 1.8.1 =
+* Public-repo updater: GitHub token optional.
 
 = 1.8.0 =
 * Fixed sticky sidebar/topbar, UI polish, visual automation flow canvas with connectors and drag nodes.
