@@ -1,4 +1,4 @@
-# MyCRM QA Report — v1.8.6 (live browser QA, Owner session)
+# MyCRM QA Report — v1.8.7 (live browser QA, Owner session)
 
 Live run: 20 routes HTTP 200, no PHP notices; no horizontal overflow at 360/768/1440 on 18 screens; console clean on Automations.
 
@@ -6,6 +6,8 @@ Live run: 20 routes HTTP 200, no PHP notices; no horizontal overflow at 360/768/
 |---|---|---|---|---|
 | L0 | Updater | Check for Updates -> 502: PHP-FPM SIGABRT on AAAA DNS lookup for github.com (macOS/Local). Probe: IPv4-only curl = 200 | P0 | Fixed 1.8.6 (CURLOPT_IPRESOLVE_V4 for GitHub hosts); verified 200 in 649 ms |
 | L0b | DB | Schema missing booked_at/site_visit_done_at/whatsapp_consent_status (1632 SQL errors in log before upgrade) | P0 | Self-repair ran on version bump; errors stopped |
+| L7 | Follow-Ups | Calendar rendered above the page title, cluttered zero counts | P3 | Fixed 1.8.7: weekday grid, chips, calls + new leads, role-scoped |
+| L8 | Dashboard | Funnel % text overlapped ("1 (10%)100% conv.") | P3 | Fixed 1.8.7 |
 | L1 | Settings | Check for Updates froze: hidden `action` input shadowed `form.action` -> TypeError | P1 | Fixed 1.8.5 |
 | L2 | Automations | Add-node select rendered 150px tall and listed triggers as steps | P2 | Fixed 1.8.4 |
 | L3 | Automations | Raw JSON per step | P2 | Fixed 1.8.4: typed forms, token chips, validation bar |

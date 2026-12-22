@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.8.6
+ * Version: 1.8.7
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.8.6');
+define('MYCRMS_VERSION', '1.8.7');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -2088,8 +2088,8 @@ function mycrms_page_followups(): void {
         $c_args = array_merge($base_args, $c_extra);
         $tab_counts[$k] = (int) $wpdb->get_var($c_args ? $wpdb->prepare($csql, $c_args) : $csql);
     }
-    mycrms_render_calendar();
-    echo '<h1>Follow-Ups</h1><div class="tabs">';
+    echo '<h1>Follow-Ups</h1>'; mycrms_render_calendar();
+    echo '<div class="tabs">';
     foreach (['today'=>'Today & Overdue','overdue'=>'Overdue','upcoming'=>'Upcoming','all'=>'All Pending'] as $k => $label) {
         $tab_args = ['tab'=>$k]; if ($user_filter > 0) { $tab_args['user_id'] = $user_filter; }
         echo '<a class="' . ($tab === $k ? 'active' : '') . '" href="' . esc_url(mycrms_url('follow-ups', $tab_args)) . '">'
@@ -5105,11 +5105,19 @@ function mycrms_render_calendar(): void {
         $end = date('Y-m-d', strtotime($start . ' +1 month'));
         $fu = $wpdb->get_results($wpdb->prepare('SELECT DATE(f.due_at) d, COUNT(*) c FROM ' . mycrms_table('followups') . ' f JOIN ' . mycrms_table('leads') . " l ON l.id=f.lead_id WHERE f.status='pending' AND f.due_at>=%s AND f.due_at<%s AND $sw GROUP BY DATE(f.due_at)", array_merge([$start, $end], $sp)), OBJECT_K);
         $sv = $wpdb->get_results($wpdb->prepare('SELECT DATE(l.site_visit_at) d, COUNT(*) c FROM ' . mycrms_table('leads') . " l WHERE l.site_visit_at>=%s AND l.site_visit_at<%s AND $sw GROUP BY DATE(l.site_visit_at)", array_merge([$start, $end], $sp)), OBJECT_K);
+        $cl = $wpdb->get_results($wpdb->prepare('SELECT DATE(c.called_at) d, COUNT(*) c FROM ' . mycrms_table('calls') . ' c JOIN ' . mycrms_table('leads') . " l ON l.id=c.lead_id WHERE c.called_at>=%s AND c.called_at<%s AND $sw GROUP BY DATE(c.called_at)", array_merge([$start, $end], $sp)), OBJECT_K);
+        $nl = $wpdb->get_results($wpdb->prepare('SELECT DATE(l.created_at) d, COUNT(*) c FROM ' . mycrms_table('leads') . " l WHERE l.created_at>=%s AND l.created_at<%s AND $sw GROUP BY DATE(l.created_at)", array_merge([$start, $end], $sp)), OBJECT_K);
         $prev = date('Y-m', strtotime($start . ' -1 month')); $next = date('Y-m', strtotime($start . ' +1 month'));
         echo '<div class="card"><h2>Calendar — ' . esc_html(date('F Y', strtotime($start))) . '</h2><p><a class="btn" href="' . esc_url(add_query_arg('month', $prev)) . '">&larr; Prev</a> <a class="btn" href="' . esc_url(add_query_arg('month', current_time('Y-m'))) . '">Today</a> <a class="btn" href="' . esc_url(add_query_arg('month', $next)) . '">Next &rarr;</a></p><div class="calendar-grid">';
+        foreach (['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] as $wd) { echo '<div class="calendar-head">' . $wd . '</div>'; }
+        $offset = (int) date('N', strtotime($start)) - 1;
+        for ($k=0;$k<$offset;$k++) { echo '<div class="calendar-blank"></div>'; }
         for ($i=1;$i<=$days;$i++) { $d=sprintf('%s-%02d',$month,$i);
-            echo '<a class="calendar-day' . ($d===current_time('Y-m-d')?' today':'') . '" href="' . esc_url(mycrms_url('follow-ups',['tab'=>'all','date'=>$d])) . '"><strong>' . $i . '</strong>'
-                . '<small>Follow-ups: ' . (int)($fu[$d]->c ?? 0) . '</small><small>Site visits: ' . (int)($sv[$d]->c ?? 0) . '</small></a>'; }
+            $chips = '';
+            foreach ([['Follow-ups',(int)($fu[$d]->c ?? 0),'fu'],['Visits',(int)($sv[$d]->c ?? 0),'sv'],['Calls',(int)($cl[$d]->c ?? 0),'cl'],['New',(int)($nl[$d]->c ?? 0),'nl']] as [$lab,$n,$cls]) {
+                if ($n > 0) { $chips .= '<span class="cal-chip ' . $cls . '">' . esc_html($lab) . ' ' . $n . '</span>'; }
+            }
+            echo '<a class="calendar-day' . ($d===current_time('Y-m-d')?' today':'') . ($d<current_time('Y-m-d')?' past':'') . '" href="' . esc_url(mycrms_url('follow-ups',['tab'=>'all','date'=>$d])) . '"><strong>' . $i . '</strong>' . $chips . '</a>'; }
         echo '</div></div>';
     } catch (Throwable $e) { error_log('MyCRM calendar failed: ' . $e->getMessage()); }
 }

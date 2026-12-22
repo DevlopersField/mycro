@@ -492,3 +492,17 @@ body.sidebar-collapsed{--side-w:76px}
  .table-wrap td a,.kanban a,.list-row a:not(.btn),.card td a{display:inline-block;padding:12px 0;line-height:1.3}
  .btn,.btn-small{min-height:40px}
 }
+
+.funnel-row{grid-template-columns:minmax(110px,160px) minmax(0,1fr) minmax(96px,auto)!important}
+.funnel-row b{text-align:right;white-space:nowrap}.funnel-row b small{display:block;font-weight:500;color:var(--muted)}
+.calendar-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.calendar-day{display:flex;flex-direction:column;gap:2px;padding:10px;border:1px solid var(--border);border-radius:12px;text-decoration:none;color:inherit}
+.calendar-day:hover{border-color:#6d5df6;background:#faf9ff}.calendar-day.today{border-color:#6d5df6;box-shadow:0 0 0 2px rgba(109,93,246,.2)}
+.calendar-day small{color:var(--muted);font-size:12px}
+
+.calendar-grid{grid-template-columns:repeat(7,minmax(0,1fr))}
+.calendar-head{font-size:12px;font-weight:700;color:var(--muted);text-align:center;padding:4px 0}
+.calendar-day{min-height:78px}.calendar-day.past{opacity:.6}
+.cal-chip{font-size:11px;font-weight:600;border-radius:999px;padding:1px 7px;width:fit-content}
+.cal-chip.fu{background:#efeaff;color:#5b3df5}.cal-chip.sv{background:#dcfae6;color:#067647}.cal-chip.cl{background:#e0f2fe;color:#0369a1}.cal-chip.nl{background:#fff4d6;color:#b54708}
+@media(max-width:700px){.calendar-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.calendar-head,.calendar-blank{display:none}}

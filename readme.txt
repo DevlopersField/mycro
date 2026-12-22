@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.8.6
+Stable tag: 1.8.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,10 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.8.7 =
+* Follow-Ups: calendar moved under the page title; shows calls and new leads per day (role-scoped).
+* Dashboard: funnel percentage text no longer overlaps.
 
 = 1.8.6 =
 * Fix (P0): Update check returned 502 on macOS/Local (PHP-FPM SIGABRT on dual-stack DNS lookup for github.com). GitHub requests now force IPv4.
