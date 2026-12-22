@@ -438,3 +438,29 @@ document.addEventListener('submit',function(e){
    if(window.mycrmToast)window.mycrmToast(msg,'error');else alert(msg);
  });
 });
+
+(function(){var c=document.getElementById('flow-canvas'),t=document.getElementById('graph-json');if(!c||!t)return;
+function render(){try{var g=JSON.parse(t.value),nodes=g.nodes||{};c.querySelectorAll('.flow-node').forEach(function(n){n.remove();});
+var svg=c.querySelector('.flow-lines');svg.innerHTML='';var ids=Object.keys(nodes),pos={};
+ids.forEach(function(id,i){var n=nodes[id],x=n.x||60+(i%3)*260,y=n.y||50+Math.floor(i/3)*150;pos[id]=[x+95,y+70];
+var d=document.createElement('div');d.className='flow-node';d.style.left=x+'px';d.style.top=y+'px';
+d.innerHTML='<strong></strong><small></small>';d.querySelector('strong').textContent=n.label||n.type||id;d.querySelector('small').textContent=n.type||'';
+d.onpointerdown=function(e){var sx=e.clientX-x,sy=e.clientY-y;function mv(ev){x=ev.clientX-sx;y=ev.clientY-sy;d.style.left=x+'px';d.style.top=y+'px';}
+function up(){document.removeEventListener('pointermove',mv);document.removeEventListener('pointerup',up);n.x=x;n.y=y;t.value=JSON.stringify(g,null,2);render();}
+document.addEventListener('pointermove',mv);document.addEventListener('pointerup',up);};c.appendChild(d);});
+ids.forEach(function(id){var n=nodes[id];[n.next,n.yes,n.no].forEach(function(to){if(to&&pos[to]){var l=document.createElementNS('http://www.w3.org/2000/svg','path');
+l.setAttribute('d','M'+pos[id][0]+' '+pos[id][1]+' C '+pos[id][0]+' '+(pos[id][1]+50)+', '+pos[to][0]+' '+(pos[to][1]-50)+', '+pos[to][0]+' '+pos[to][1]);
+l.setAttribute('fill','none');l.setAttribute('stroke','#5b3df5');l.setAttribute('stroke-width','2');svg.appendChild(l);}});});
+}catch(e){}}
+t.addEventListener('change',render);render();})();
+
+document.querySelectorAll('textarea[name*="template"]').forEach(function(t){
+ var bar=document.createElement('div');bar.className='token-bar';
+ ['{name}','{phone}','{property}','{business_number}','{site_visit_at}','{followup_at}'].forEach(function(tok){
+  var b=document.createElement('button');b.type='button';b.className='token-chip';b.textContent=tok;
+  b.onclick=function(){var s=t.selectionStart||t.value.length,e=t.selectionEnd||s;
+   t.value=t.value.slice(0,s)+tok+t.value.slice(e);t.focus();t.selectionStart=t.selectionEnd=s+tok.length;
+   t.dispatchEvent(new Event('input',{bubbles:true}));};
+  bar.appendChild(b);});
+ t.parentNode.insertBefore(bar,t);
+});

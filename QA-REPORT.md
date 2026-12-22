@@ -631,3 +631,9 @@ Date: 21 December 2026
 
 # MyCRM v1.7.8 QA
 - Search param q fix, sticky shell, controls/toggles/filters/pipeline responsive polish. Live QA pending.
+
+# MyCRM v1.8.0 QA
+- Fixed sidebar/topbar, visual flow canvas drag/connectors, UI polish. Live QA pending.
+
+# v1.8.0 Calendar
+- Month calendar counts, ICS export endpoint. Google OAuth sync foundation pending credentials.

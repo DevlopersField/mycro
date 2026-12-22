@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.7.8
+ * Version: 1.8.0
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.7.8');
+define('MYCRMS_VERSION', '1.8.0');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -2088,6 +2088,7 @@ function mycrms_page_followups(): void {
         $c_args = array_merge($base_args, $c_extra);
         $tab_counts[$k] = (int) $wpdb->get_var($c_args ? $wpdb->prepare($csql, $c_args) : $csql);
     }
+    mycrms_render_calendar();
     echo '<h1>Follow-Ups</h1><div class="tabs">';
     foreach (['today'=>'Today & Overdue','overdue'=>'Overdue','upcoming'=>'Upcoming','all'=>'All Pending'] as $k => $label) {
         $tab_args = ['tab'=>$k]; if ($user_filter > 0) { $tab_args['user_id'] = $user_filter; }
@@ -3806,6 +3807,7 @@ function mycrms_automation_editor(?int $id): void {
         echo '<option value="' . esc_attr($type) . '">' . esc_html(str_replace('_',' ',$type)) . '</option>';
     }
     echo '</select></label><button class="btn btn-ghost" type="button" id="add-node">Add Node</button></div>';
+    echo '<div class="flow-canvas" id="flow-canvas"><svg class="flow-lines"></svg></div>';
     echo '<details><summary>Advanced graph JSON</summary><label>Graph JSON<textarea id="graph-json" name="graph_json" rows="18">'
         . esc_textarea($graph) . '</textarea></label></details>';
     echo '<p class="muted">Node registry: triggers, if/else, switch, waits, assignment, stage, tags, follow-up, '
@@ -4965,6 +4967,11 @@ function mycrms_github_headers(string $accept = 'application/vnd.github+json'): 
 }
 function mycrms_github_release(): ?array {
     try {
+        if (empty(mycrms_settings()['github_token'])) {
+            $GLOBALS['mycrms_update_error'] = 'GitHub token is not saved, so the private release cannot be checked. Add a fine-grained token (Contents: read-only) in Settings > Advanced, then check again. Current version v' . MYCRMS_VERSION . ' is unchanged.';
+            set_transient('mycrms_github_release', ['version'=>'0.0.0','error'=>'token_missing'], 10 * MINUTE_IN_SECONDS);
+            return null;
+        }
         $repo = trim((string) (mycrms_settings()['github_repo'] ?? 'DevlopersField/mycro'));
         if (!preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', $repo)) { return null; }
         $cached = get_transient('mycrms_github_release');
@@ -5079,4 +5086,39 @@ add_action('init', function () {
             wp_schedule_event(time() + HOUR_IN_SECONDS, 'daily', 'mycrms_daily_update_check');
         }
     } catch (Throwable $e) { error_log('MyCRM update cron schedule failed: ' . $e->getMessage()); }
+});
+
+add_filter('http_request_timeout', function ($timeout, $url = '') {
+    return (is_string($url) && str_contains($url, 'api.github.com')) ? 5 : $timeout;
+}, 10, 2);
+
+function mycrms_render_calendar(): void {
+    try {
+        global $wpdb;
+        $month = mycrms_request_text($_GET, 'month', current_time('Y-m'));
+        if (!preg_match('/^\d{4}-\d{2}$/', $month)) { $month = current_time('Y-m'); }
+        $start = $month . '-01'; $days = (int) date('t', strtotime($start));
+        $fu = $wpdb->get_results($wpdb->prepare('SELECT DATE(due_at) d, COUNT(*) c FROM ' . mycrms_table('followups') . " WHERE status='pending' AND due_at>=%s AND due_at<%s GROUP BY DATE(due_at)", $start, date('Y-m-d', strtotime($start . ' +1 month'))), OBJECT_K);
+        $sv = $wpdb->get_results($wpdb->prepare('SELECT DATE(site_visit_at) d, COUNT(*) c FROM ' . mycrms_table('leads') . ' WHERE site_visit_at>=%s AND site_visit_at<%s GROUP BY DATE(site_visit_at)', $start, date('Y-m-d', strtotime($start . ' +1 month'))), OBJECT_K);
+        echo '<div class="card"><h2>Calendar — ' . esc_html(date('F Y', strtotime($start))) . '</h2><div class="calendar-grid">';
+        for ($i=1;$i<=$days;$i++) { $d=sprintf('%s-%02d',$month,$i);
+            echo '<a class="calendar-day' . ($d===current_time('Y-m-d')?' today':'') . '" href="' . esc_url(mycrms_url('follow-ups',['tab'=>'all','date'=>$d])) . '"><strong>' . $i . '</strong>'
+                . '<small>Follow-ups: ' . (int)($fu[$d]->c ?? 0) . '</small><small>Site visits: ' . (int)($sv[$d]->c ?? 0) . '</small></a>'; }
+        echo '</div></div>';
+    } catch (Throwable $e) { error_log('MyCRM calendar failed: ' . $e->getMessage()); }
+}
+
+add_action('admin_post_mycrms_calendar_ics', function () {
+    try {
+        if (!is_user_logged_in() || !mycrms_can_use()) { wp_die('Login required.'); }
+        global $wpdb;
+        header('Content-Type: text/calendar; charset=utf-8');
+        header('Content-Disposition: attachment; filename="mycrm-calendar.ics"');
+        echo "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//MyCRM//EN\r\n";
+        $rows = $wpdb->get_results('SELECT f.id,f.title,f.due_at,l.name FROM ' . mycrms_table('followups') . ' f JOIN ' . mycrms_table('leads') . " l ON l.id=f.lead_id WHERE f.status='pending' ORDER BY f.due_at LIMIT 500");
+        foreach ((array)$rows as $r) {
+            echo "BEGIN:VEVENT\r\nUID:followup-" . (int)$r->id . "@mycrm\r\nDTSTART:" . gmdate('Ymd\THis\Z', strtotime($r->due_at)) . "\r\nSUMMARY:" . str_replace(["\r","\n"], ' ', $r->title . ' - ' . $r->name) . "\r\nEND:VEVENT\r\n";
+        }
+        echo "END:VCALENDAR\r\n"; exit;
+    } catch (Throwable $e) { error_log('MyCRM ICS failed: ' . $e->getMessage()); wp_die('Calendar export failed safely.'); }
 });

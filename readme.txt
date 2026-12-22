@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.7.8
+Stable tag: 1.8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,12 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.8.0 =
+* Fixed sticky sidebar/topbar, UI polish, visual automation flow canvas with connectors and drag nodes.
+
+= 1.7.9 =
+* Updater hard timeout, private-repo token fast-fail, failure cache.
 
 = 1.7.8 =
 * UI/UX QA pass: search fix, sticky shell, controls, toggles, filters, responsive polish.
