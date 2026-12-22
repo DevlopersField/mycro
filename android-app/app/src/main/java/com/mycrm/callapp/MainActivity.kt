@@ -40,7 +40,7 @@ class MainActivity : Activity() {
         status = TextView(this).apply { textSize = 14f; setPadding(0, pad / 2, 0, 0) }
         col.addView(status)
         col.addView(label("Server address (from CRM → Mobile App)")); server = field("https://crm.example.com", store.server); server.inputType = InputType.TYPE_TEXT_VARIATION_URI; col.addView(server)
-        col.addView(label("Pairing code")); code = field("8 letters", ""); code.inputType = InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS; col.addView(code)
+        col.addView(label("Pairing code")); code = field("8 letters", ""); code.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS; col.addView(code)
         col.addView(label("Phone name")); name = field("e.g. Ravi — Samsung A54", Build.MODEL); col.addView(name)
         col.addView(Button(this).apply { text = "Connect"; setOnClickListener { connect() } })
         col.addView(label("Recording folder on this phone")); folder = field("/storage/emulated/0/Recordings/Call", store.folder); col.addView(folder)

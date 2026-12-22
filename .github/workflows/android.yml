@@ -2,6 +2,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
+    branches: ['**']
     paths: ['android-app/**', '.github/workflows/android.yml']
     tags: ['app-v*']
 permissions:
@@ -24,11 +25,17 @@ jobs:
           "$SDKM" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
+      - name: Signing key (optional secret)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/ks.p12"; echo "KS_FILE=$RUNNER_TEMP/ks.p12" >> "$GITHUB_ENV"; echo "KS_PASS=android" >> "$GITHUB_ENV"; echo "Using fixed signing key"; else echo "No ANDROID_KEYSTORE_B64 secret: throwaway debug key"; fi
       - name: Build debug APK
         working-directory: android-app
         run: |
           set +e
-          gradle --no-daemon --stacktrace assembleDebug 2>&1 | tee ../build.log
+          VER="${GITHUB_REF_NAME#app-v}"; case "$VER" in [0-9]*) ;; *) VER="1.0.${GITHUB_RUN_NUMBER}";; esac
+          gradle --no-daemon --stacktrace assembleDebug -PappVer="$VER" -PappCode="${GITHUB_RUN_NUMBER}" 2>&1 | tee ../build.log
           code=${PIPESTATUS[0]}
           if [ "$code" -ne 0 ]; then
             # Surface the real errors as annotations (readable without downloading logs).

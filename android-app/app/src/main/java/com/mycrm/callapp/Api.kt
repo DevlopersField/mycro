@@ -45,9 +45,9 @@ class Api(private val server: String, private val token: String = "") {
         c.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
         DataOutputStream(c.outputStream).use { out ->
             for ((k, v) in fields) {
-                out.writeBytes("--$boundary\r\nContent-Disposition: form-data; name=\"$k\"\r\n\r\n$v\r\n")
+                out.write("--$boundary\r\nContent-Disposition: form-data; name=\"$k\"\r\n\r\n$v\r\n".toByteArray(Charsets.UTF_8))
             }
-            out.writeBytes("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"${file.name.replace("\"", "")}\"\r\n")
+            out.write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"${file.name.replace("\"", "")}\"\r\n".toByteArray(Charsets.UTF_8))
             out.writeBytes("Content-Type: application/octet-stream\r\n\r\n")
             file.inputStream().use { it.copyTo(out) }
             out.writeBytes("\r\n--$boundary--\r\n")

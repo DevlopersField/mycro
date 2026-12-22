@@ -83,7 +83,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
             val parts = entry.split("|", limit = 4)
             val serverId = parts[1].toLongOrNull() ?: continue
             val end = parts[2].toLongOrNull() ?: continue
-            // Dialers finish writing a few seconds after hangup; wait up to 2 min, give up after 6 h.
+            // Dialers finish writing a few seconds after hangup; wait up to 2 min, give up after 24 h.
             val age = System.currentTimeMillis() - end
             if (age > 24 * 3600_000L) { left.remove(entry); continue }
             val digits = (parts.getOrNull(3) ?: "").filter { it.isDigit() }.takeLast(10)

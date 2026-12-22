@@ -28,7 +28,7 @@ class Store(ctx: Context) {
     fun clear() = p.edit().clear().apply()
 }
 
-/** Servers must be https, except local development hosts (.local, .test, localhost, private LAN, emulator). */
+/** Servers must be https, except local development hosts (.local, .test, localhost, emulator). */
 fun serverAllowed(url: String): Boolean {
     val u = try { java.net.URI(url) } catch (e: Exception) { return false }
     val host = (u.host ?: return false).lowercase()
