@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.9.2
+ * Version: 1.9.3
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.9.2');
+define('MYCRMS_VERSION', '1.9.3');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -642,6 +642,7 @@ add_filter('query_vars', function ($vars) { $vars[] = 'mycrm_route'; return $var
 add_filter('template_include', function ($template) {
     $route = get_query_var('mycrm_route', null);
     if ($route === null) { return $template; }
+    if (in_array(trim((string) $route, '/'), ['manifest.webmanifest','sw.js','offline'], true)) { mycrms_pwa_output(trim((string) $route, '/')); }
     mycrms_render_app((string) $route); exit;
 });
 add_action('after_setup_theme', function () {
@@ -895,7 +896,12 @@ function mycrms_head(string $title): void {
     $theme = get_current_user_id() ? get_user_meta(get_current_user_id(), 'mycrm_theme', true) : '';
     if (!in_array($theme, ['light','dark'], true)) { $theme = 'light'; }
     echo '<!DOCTYPE html><html data-theme="' . esc_attr($theme) . '" ' . get_language_attributes() . '><head><meta charset="' . esc_attr(get_bloginfo('charset')) . '">';
-    echo '<meta name="viewport" content="width=device-width, initial-scale=1">';
+    echo '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">';
+    echo '<link rel="manifest" href="' . esc_url(mycrms_url('manifest.webmanifest')) . '"><meta name="theme-color" content="#5b3df5">'
+        . '<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">'
+        . '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="' . esc_attr(mycrms_app_name()) . '">'
+        . '<link rel="apple-touch-icon" href="' . esc_url(MYCRMS_URL . 'assets/icons/apple-touch-icon.png') . '">'
+        . '<link rel="icon" type="image/png" href="' . esc_url(MYCRMS_URL . 'assets/icons/icon-192.png') . '">';
     echo '<meta name="robots" content="noindex,nofollow">';
     echo '<title>' . esc_html($title) . ' — ' . esc_html(mycrms_app_name()) . '</title>';
     echo '<link rel="stylesheet" href="' . esc_url(MYCRMS_URL . 'assets/css/crm.css?ver=' . MYCRMS_VERSION) . '">';
@@ -904,6 +910,7 @@ function mycrms_head(string $title): void {
     echo '</head><body class="mycrm"><a class="skip-link" href="#crm-main">Skip to main content</a>';
 }
 function mycrms_foot(): void {
+    echo '<script>window.MYCRM_SW=' . wp_json_encode(['url'=>mycrms_url('sw.js'),'scope'=>wp_parse_url(mycrms_url(), PHP_URL_PATH)]) . ';</script>';
     echo '<script defer src="' . esc_url(MYCRMS_URL . 'assets/js/crm.js?ver=' . MYCRMS_VERSION) . '"></script></body></html>';
 }
 function mycrms_shell_open(string $page): void {
@@ -5346,8 +5353,13 @@ function mycrms_page_call_app(): void {
         echo '<div class="guide-note">This site is not using HTTPS. The phone app sends its token and recordings over the network — enable HTTPS before real use.</div>';
     }
     echo '<div class="grid-2 steps-grid">';
+    // Step 0: install CRM as phone app
+    echo '<section class="card step install-card" style="grid-column:1/-1"><h2>Use the CRM as a phone app</h2>'
+        . '<p class="muted">Works on any phone, nothing to download. All CRM features, built for small screens.</p>'
+        . '<p><button class="btn" type="button" data-install-app hidden>Install app</button> '
+        . '<span class="muted" data-install-hint>Android: Chrome menu → <strong>Install app</strong> / <strong>Add to Home screen</strong>. iPhone: Share → <strong>Add to Home Screen</strong>.</span></p></section>';
     // Step 1
-    echo '<section class="card step"><span class="step-no">1</span><h2>Download the app</h2>';
+    echo '<section class="card step"><span class="step-no">1</span><h2>Download the call-recording app</h2>';
     if ($s['apk_url'] !== '') {
         echo '<p class="muted">Install on the sales phone. Android may ask you to allow installs from this source.</p><p><a class="btn" href="' . esc_url($s['apk_url']) . '" rel="noopener">Download APK</a></p>';
     } else {
@@ -5363,7 +5375,10 @@ function mycrms_page_call_app(): void {
             . '<label>Server address<span class="secret-field"><input id="app-server" readonly value="' . esc_attr(home_url('/')) . '">'
             . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="app-server">Copy</button></span></label>'
             . '<label>Pairing code<span class="secret-field"><input id="app-code" readonly class="pair-code" value="' . esc_attr($code) . '">'
-            . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="app-code">Copy</button></span></label>';
+            . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="app-code">Copy</button></span></label>'
+            . '<p><a class="btn" href="' . esc_url('mycrmapp://pair?server=' . rawurlencode(home_url('/')) . '&code=' . rawurlencode($code)) . '">Open phone app and connect</a></p>'
+            . '<label>Or share this pairing link<span class="secret-field"><input id="app-link" readonly value="' . esc_attr('mycrmapp://pair?server=' . rawurlencode(home_url('/')) . '&code=' . rawurlencode($code)) . '">'
+            . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="app-link">Copy</button></span></label>';
     }
     echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mycrms_pairing_code">';
     wp_nonce_field('mycrms_pairing_code');
@@ -5436,6 +5451,7 @@ function mycrms_page_guide(): void {
 
     echo '<section class="card" id="start"><h2>Quick start</h2><ol>'
         . '<li>Open <code>/crm/</code> and log in with the email and password your manager gave you.</li>'
+        . '<li><strong>On your phone:</strong> open the CRM in Chrome (Android) or Safari (iPhone), then <em>Install app</em> / <em>Add to Home Screen</em>. It opens full screen like an app. Needs HTTPS on the live site.</li>'
         . '<li>The <strong>Dashboard</strong> shows today’s work: new leads, follow-ups, overdue items, visits.</li>'
         . '<li>Open <strong>Leads</strong> to find a person. Tap <strong>Call</strong> to dial, or open the lead for the full story.</li>'
         . '<li>After every call, add a note or change the stage. If it is not in the CRM, it did not happen.</li>'
@@ -5537,4 +5553,38 @@ function mycrms_page_guide(): void {
         . '<pre>curl -X POST -H "X-CRM-Device-Token: TOKEN" \\
   -F call_id=12 -F "file=@call.m4a" ' . esc_html(rest_url('mycrm/v1/devices/recordings/upload')) . '</pre></section>';
     echo '</div></div>';
+}
+
+
+/* ---------------- Installable app (PWA, v1.9.3) ---------------- */
+function mycrms_pwa_output(string $what): void {
+    nocache_headers();
+    $base = wp_parse_url(mycrms_url(), PHP_URL_PATH) ?: '/crm/';
+    if ($what === 'manifest.webmanifest') {
+        header('Content-Type: application/manifest+json; charset=utf-8');
+        $icon = fn($f, $sz, $purpose = 'any') => ['src'=>MYCRMS_URL . 'assets/icons/' . $f . '?ver=' . MYCRMS_VERSION,'sizes'=>$sz,'type'=>'image/png','purpose'=>$purpose];
+        echo wp_json_encode(['name'=>mycrms_app_name() . ' CRM','short_name'=>mycrms_app_name(),'id'=>$base,'start_url'=>$base . '?source=pwa',
+            'scope'=>$base,'display'=>'standalone','orientation'=>'portrait','background_color'=>'#0f0b24','theme_color'=>'#5b3df5',
+            'description'=>'Real-estate CRM: leads, follow-ups, calls and site visits.',
+            'icons'=>[$icon('icon-192.png','192x192'),$icon('icon-512.png','512x512'),$icon('icon-maskable-512.png','512x512','maskable')],
+            'shortcuts'=>[['name'=>'Leads','url'=>$base . 'leads/'],['name'=>'Follow-Ups','url'=>$base . 'follow-ups/'],['name'=>'Add Lead','url'=>$base . 'leads/new/']]]);
+        exit;
+    }
+    if ($what === 'sw.js') {
+        header('Content-Type: application/javascript; charset=utf-8'); header('Service-Worker-Allowed: ' . $base);
+        $v = MYCRMS_VERSION; $assets = MYCRMS_URL . 'assets/';
+        echo "const V='mycrm-$v',OFFLINE='{$base}offline/';\n"
+            . "self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.add(OFFLINE)).then(()=>self.skipWaiting()));});\n"
+            . "self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));});\n"
+            . "self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);\n"
+            . " if(u.pathname.startsWith('" . wp_parse_url($assets, PHP_URL_PATH) . "')){e.respondWith(caches.open(V).then(c=>c.match(r).then(h=>h||fetch(r).then(n=>{if(n.ok)c.put(r,n.clone());return n;}))));return;}\n"
+            . " if(r.mode==='navigate'){e.respondWith(fetch(r).catch(()=>caches.match(OFFLINE)));}});\n";
+        exit;
+    }
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline</title>'
+        . '<style>body{font-family:system-ui;background:#0f0b24;color:#fff;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;padding:24px}'
+        . 'a,button{background:#5b3df5;color:#fff;border:0;border-radius:12px;padding:14px 22px;font-size:16px;font-weight:700;text-decoration:none}</style></head><body><div><h1>You are offline</h1>'
+        . '<p>Leads and follow-ups need a connection. Check your internet and try again.</p><button onclick="location.reload()">Try again</button></div></body></html>';
+    exit;
 }

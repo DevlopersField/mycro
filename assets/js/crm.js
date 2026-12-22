@@ -628,3 +628,30 @@ document.querySelectorAll('textarea[name*="template"]').forEach(function(t){
   bar.appendChild(b);});
  t.parentNode.insertBefore(bar,t);
 });
+
+
+/* Installable app + mobile filters (v1.9.3) */
+(function(){
+ if('serviceWorker' in navigator&&window.MYCRM_SW){navigator.serviceWorker.register(window.MYCRM_SW.url,{scope:window.MYCRM_SW.scope}).catch(function(){});}
+ var deferred=null;
+ window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferred=e;
+  document.querySelectorAll('[data-install-app]').forEach(function(b){b.hidden=false;});
+  document.querySelectorAll('[data-install-hint]').forEach(function(h){h.hidden=true;});});
+ document.addEventListener('click',function(e){var b=e.target.closest('[data-install-app]');if(!b||!deferred)return;
+  deferred.prompt();deferred.userChoice.then(function(){deferred=null;b.hidden=true;});});
+ window.addEventListener('appinstalled',function(){document.querySelectorAll('[data-install-app]').forEach(function(b){b.hidden=true;});});
+ // Collapsible filters on phones
+ var mq=window.matchMedia('(max-width:768px)');
+ function setup(){
+  if(!mq.matches)return;
+  document.querySelectorAll('form.filters,.filters.card').forEach(function(f){
+   if(f.dataset.collapsible)return;f.dataset.collapsible='1';
+   var n=0;f.querySelectorAll('input:not([type=hidden]):not([type=submit]),select').forEach(function(i){if(i.value&&i.name&&i.name!=='sort'&&i.name!=='page')n++;});
+   var btn=document.createElement('button');btn.type='button';btn.className='btn btn-ghost filter-toggle';btn.setAttribute('aria-expanded',n?'true':'false');
+   btn.innerHTML='<span>Filters</span>'+(n?'<b class="filter-count">'+n+'</b>':'');
+   f.parentNode.insertBefore(btn,f);f.classList.add('is-collapsible');f.hidden=!n;
+   btn.addEventListener('click',function(){f.hidden=!f.hidden;btn.setAttribute('aria-expanded',String(!f.hidden));});
+  });
+ }
+ if(document.readyState!=='loading')setup();else document.addEventListener('DOMContentLoaded',setup);
+})();

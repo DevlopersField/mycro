@@ -1,3 +1,14 @@
+# MyCRM QA Report — v1.9.3 (phone app / PWA)
+| Check | Result |
+|---|---|
+| manifest.webmanifest 200, correct type, 3 icons incl. maskable | Pass |
+| sw.js 200, Service-Worker-Allowed /crm/; caches static assets only, never private pages | Pass |
+| Offline page served | Pass |
+| Install button on Call App page; hint text fallback | Pass |
+| Phone filters collapse behind "Filters" (count badge when active) at 390px | Pass |
+| Service worker registration in browser | Not testable on http://leadcrm.local (needs HTTPS) |
+| Android APK | Not built (no Android SDK here) |
+
 # MyCRM QA Report — v1.9.2 (call recording + security review)
 
 ## Call recording companion — live end-to-end test (REST + browser)
