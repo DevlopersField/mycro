@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.13.0
+ * Version: 1.14.0
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.13.0');
+define('MYCRMS_VERSION', '1.14.0');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -192,6 +192,62 @@ function mycrms_notify_assigned(int $uid, int $lead_id, int $count = 1): void {
 }
 function mycrms_user_display(int $uid): string {
     return mycrms_user_name($uid) . ' (' . mycrms_designation_label($uid) . ')';
+}
+function mycrms_help_texts(): array {
+    return [
+    'leads.search'=>'Type a name, phone number, email or city to find a lead quickly.',
+    'leads.assigned'=>'Show only leads given to this team member.',
+    'leads.col_followup'=>'The date you planned to contact this lead next. Red means you are late.',
+    'lead.name'=>'Customer full name. Used when sending WhatsApp messages.',
+    'lead.phone'=>'Main mobile number. One number can be saved only once; duplicates are blocked.',
+    'lead.whatsapp'=>'Fill only if the WhatsApp number differs from the phone number.',
+    'lead.bhk'=>'Number of bedrooms wanted. BHK means bedroom, hall, kitchen.',
+    'lead.budget'=>'Price range the customer can spend, in rupees.',
+    'lead.rejection_reason'=>'Why the customer said no. Required when stage is Rejected.',
+    'lead.followup'=>'When you will contact the lead again. Required for Follow-Up stage.',
+    'lead.site_visit'=>'Date and time the customer will visit the property.',
+    'lead.deal_value'=>'Final price agreed with the customer. Required when the lead is Booked.',
+    'lead.assigned_to'=>'The team member who owns this lead and sees it in their list.',
+    'lead.consent'=>'Did the customer agree to WhatsApp messages? Choose Yes only after asking them.',
+    'detail.timeline'=>'Every call, note, stage change and message for this lead, newest first.',
+    'detail.matched'=>'Your listed properties that fit this lead budget, area and BHK.',
+    'detail.disposition'=>'Result of the call, such as picked up, busy or wrong number.',
+    'detail.duration'=>'How long the call lasted. Use 0 if nobody answered.',
+    'detail.checklist'=>'Steps to complete before booking, such as KYC, token amount and agreement.',
+    'calls.connect_pct'=>'Share of calls where the customer actually answered.',
+    'team.role'=>'Decides what the person can see and do. Owner sees everything; Sales sees own leads.',
+    'import.csv'=>'Spreadsheet saved as CSV. Needs name and phone columns. Duplicate phones are skipped.',
+    'import.assign'=>'Give every imported lead to one person. Leave empty to assign later.',
+    'set.landing'=>'The page visitors see before logging in. Edit its headline and contact details.',
+    'set.webhook_key'=>'Secret password for lead forms. Only systems with this key can add leads.',
+    'set.github'=>'Where CRM updates are downloaded from. Token needed only for private repositories.',
+    'set.danger'=>'Actions here delete data and cannot be undone. Take a backup first.',
+    'auto.smartlist'=>'Saved filters, like Delhi hot leads, that you can open in one click.',
+    'app.pairing'=>'A one-time code you type into the phone app to link it to this CRM.',
+    'app.server'=>'The web address of this CRM. Type exactly as shown in the phone app.',
+    'login.user'=>'Use the email or username given to you by your owner.',
+    ];
+}
+/** (i) help button. Output is escaped; unknown key gives an empty string. */
+function mycrms_help(string $key): string {
+    $all = mycrms_help_texts();
+    if (!isset($all[$key])) { return ''; }
+    return '<button type="button" class="hlp" data-hlp="' . esc_attr($all[$key]) . '" aria-label="Help" aria-expanded="false">'
+        . '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/>'
+        . '<path d="M12 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="7.5" r="1.3" fill="currentColor"/></svg></button>';
+}
+/** Quick answers shown in the floating Help panel. */
+function mycrms_quick_help(): array {
+    return [
+    ['How do I start my day?','Open <b>Follow-Ups</b>. Clear <b>Overdue</b> first.'],
+    ['How do I call a lead?','Press <b>Call</b>. Then use <b>Log Call</b> on the lead and tap what happened.'],
+    ['How do I send WhatsApp?','Press <b>WhatsApp</b> on the lead. The message is filled in. If the button is missing, set WhatsApp consent to Yes.'],
+    ['How do I set a reminder?','On the lead set <b>Next Follow-Up</b>, or tap a chip like <b>Today 6 pm</b>.'],
+    ['How do I add a lead?','Open <b>Leads</b>, press <b>+ Add Lead</b>. Name and phone are needed.'],
+    ['How do I change the stage?','Open the lead, pick a stage, press <b>Update Stage</b>. Rejected needs a reason.'],
+    ['Why can I not see a lead?','You see only leads given to you. Ask your manager.'],
+    ['How do I put the CRM on my phone?','Open it in your phone browser and choose <b>Add to Home Screen</b>.'],
+    ];
 }
 function mycrms_icon(string $name): string {
     $paths = [
@@ -984,6 +1040,14 @@ function mycrms_head(string $title): void {
     echo '</head><body class="mycrm"><a class="skip-link" href="#crm-main">Skip to main content</a>';
 }
 function mycrms_foot(): void {
+    echo '<div id="hlp-pop" role="tooltip" hidden></div>';
+    if (is_user_logged_in() && mycrms_can_use()) {
+        echo '<button type="button" class="help-fab" id="help-fab" aria-haspopup="dialog" aria-controls="help-panel" aria-expanded="false" aria-label="Help"><span aria-hidden="true">?</span></button>'
+            . '<section id="help-panel" class="help-panel" role="dialog" aria-label="Quick help" hidden><div class="help-head"><strong>Quick help</strong>'
+            . '<button type="button" class="icon-btn" id="help-close" aria-label="Close help">×</button></div><div class="help-body">';
+        foreach (mycrms_quick_help() as $qa) { echo '<details><summary>' . esc_html($qa[0]) . '</summary><p>' . wp_kses($qa[1], ['b'=>[]]) . '</p></details>'; }
+        echo '</div><a class="help-foot" href="' . esc_url(mycrms_url('guide')) . '">Open the full Guide</a></section>';
+    }
     echo '<script>window.MYCRM_SW=' . wp_json_encode(['url'=>mycrms_url('sw.js'),'scope'=>wp_parse_url(mycrms_url(), PHP_URL_PATH)]) . ';</script>';
     echo '<script defer src="' . esc_url(MYCRMS_URL . 'assets/js/crm.js?ver=' . MYCRMS_VERSION) . '"></script></body></html>';
 }
@@ -1137,7 +1201,7 @@ function mycrms_login_page(): void {
     echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
     echo '<input type="hidden" name="action" value="mycrms_login">';
     wp_nonce_field('mycrms_login');
-    echo '<label>Username or Email<input name="log" required autocomplete="username"></label>';
+    echo '<label>Username or Email' . mycrms_help('login.user') . '<input name="log" required autocomplete="username"></label>';
     echo '<label>Password<input type="password" name="pwd" required autocomplete="current-password"></label>';
     echo '<label class="check"><input type="checkbox" name="remember" value="1"> Remember me</label>';
     echo '<button class="btn btn-block" type="submit">Login to CRM</button></form>';
@@ -1873,12 +1937,12 @@ function mycrms_page_leads(): void {
     if (mycrms_level() <= 2) { echo '<a class="btn btn-ghost" href="' . esc_url(mycrms_url('import')) . '">CSV Import</a> '; }
     echo '<a class="btn" href="' . esc_url(mycrms_url('leads/new')) . '">+ Add Lead</a></div></div>';
     echo '<form class="filters card" method="get" action="' . esc_url(mycrms_url('leads')) . '">';
-    echo '<label>Search<input type="search" name="q" placeholder="Name / phone / email" value="' . esc_attr($s) . '"></label>';
+    echo '<label>Search' . mycrms_help('leads.search') . '<input type="search" name="q" placeholder="Name / phone / email" value="' . esc_attr($s) . '"></label>';
     echo '<label>Stage'; mycrms_select('stage', mycrms_stages(), $stage, 'All Stages'); echo '</label>';
     echo '<label>Source'; mycrms_select('source', mycrms_sources(), $source, 'All Sources'); echo '</label>';
     if (mycrms_level() <= 3) {
         $opts = []; foreach (mycrms_assignable_users() as $u) { $opts[$u->ID] = $u->display_name; }
-        echo '<label>Assigned User'; mycrms_select('assigned', $opts, (string) $assigned, 'All Users'); echo '</label>';
+        echo '<label>Assigned User' . mycrms_help('leads.assigned'); mycrms_select('assigned', $opts, (string) $assigned, 'All Users'); echo '</label>';
     }
     echo '<label>City<input name="city" placeholder="City" value="' . esc_attr($city) . '"></label>';
     echo '<label>Tag<input name="tag" value="' . esc_attr($tag_filter) . '" placeholder="hot, investor"></label>'; echo '<label>Sort'; mycrms_select('sort', ['newest'=>'Newest first','oldest'=>'Oldest first','name'=>'Name A–Z','followup'=>'Next follow-up'], $sort); echo '</label>';
@@ -1896,7 +1960,7 @@ function mycrms_page_leads(): void {
     }
     echo '<div class="card table-wrap"><table class="table"><thead><tr>';
     if ($can_bulk) { echo '<th></th>'; }
-    echo '<th>Lead</th><th>Requirement</th><th>Stage</th><th>Source</th><th>Assigned</th><th>Next Follow-Up</th><th>Actions</th></tr></thead><tbody>';
+    echo '<th>Lead</th><th>Requirement</th><th>Stage</th><th>Source</th><th>Assigned</th><th>Next Follow-Up' . mycrms_help('leads.col_followup') . '</th><th>Actions</th></tr></thead><tbody>';
     foreach ($leads as $lead) {
         echo '<tr>';
         if ($can_bulk) { echo '<td><input type="checkbox" class="lead-check" name="lead_ids[]" value="' . (int) $lead->id . '"></td>'; }
@@ -1935,9 +1999,9 @@ function mycrms_lead_form($lead): void {
     echo '<div class="form-section"><h2>Contact</h2></div>';
     echo '<input type="hidden" name="action" value="mycrms_save_lead"><input type="hidden" name="lead_id" value="' . (int) ($lead->id ?? 0) . '">';
     wp_nonce_field('mycrms_save_lead');
-    echo '<label>Name *<input name="name" required value="' . esc_attr($v('name')) . '"></label>';
-    echo '<label>Phone *<input name="phone" required value="' . esc_attr($v('phone')) . '" placeholder="9876543210"></label>';
-    echo '<label>WhatsApp<input name="whatsapp" value="' . esc_attr($v('whatsapp')) . '" placeholder="Same as phone if blank"></label>';
+    echo '<label>Name *' . mycrms_help('lead.name') . '<input name="name" required value="' . esc_attr($v('name')) . '"></label>';
+    echo '<label>Phone *' . mycrms_help('lead.phone') . '<input name="phone" required value="' . esc_attr($v('phone')) . '" placeholder="9876543210"></label>';
+    echo '<label>WhatsApp' . mycrms_help('lead.whatsapp') . '<input name="whatsapp" value="' . esc_attr($v('whatsapp')) . '" placeholder="Same as phone if blank"></label>';
     echo '<label>Email<input type="email" name="email" value="' . esc_attr($v('email')) . '"></label>';
     echo '<label>City<input name="city" value="' . esc_attr($v('city')) . '"></label>';
     echo '<label>Company<input name="company" value="' . esc_attr($v('company')) . '"></label>';
@@ -1945,8 +2009,8 @@ function mycrms_lead_form($lead): void {
     echo '<label>Campaign<input name="campaign" value="' . esc_attr($v('campaign')) . '"></label>';
     echo '<label>Requirement'; mycrms_select('requirement_type', ['buy'=>'Buy','rent'=>'Rent','sell'=>'Sell'], $v('requirement_type', 'buy')); echo '</label>';
     echo '<label>Property Type'; mycrms_select('property_type', ['flat'=>'Flat','villa'=>'Villa','plot'=>'Plot','commercial'=>'Commercial','office'=>'Office'], $v('property_type'), 'Select'); echo '</label>';
-    echo '<label>BHK'; mycrms_select('bhk', ['1'=>'1 BHK','2'=>'2 BHK','3'=>'3 BHK','4'=>'4 BHK','5+'=>'5+ BHK'], $v('bhk'), 'Select'); echo '</label>';
-    echo '<label>Budget Min (₹)<input type="number" step="any" name="budget_min" value="' . esc_attr($v('budget_min')) . '"></label>';
+    echo '<label>BHK' . mycrms_help('lead.bhk'); mycrms_select('bhk', ['1'=>'1 BHK','2'=>'2 BHK','3'=>'3 BHK','4'=>'4 BHK','5+'=>'5+ BHK'], $v('bhk'), 'Select'); echo '</label>';
+    echo '<label>Budget Min (₹)' . mycrms_help('lead.budget') . '<input type="number" step="any" name="budget_min" value="' . esc_attr($v('budget_min')) . '"></label>';
     echo '<label>Budget Max (₹)<input type="number" step="any" name="budget_max" value="' . esc_attr($v('budget_max')) . '"></label>';
     echo '<label>Preferred Location<input name="preferred_location" value="' . esc_attr($v('preferred_location')) . '"></label>';
     echo '<label>Project Interest<input name="project_interest" value="' . esc_attr($v('project_interest')) . '"></label>';
@@ -1956,17 +2020,17 @@ function mycrms_lead_form($lead): void {
         ? array_intersect_key(mycrms_stages(), array_flip(array_merge(['new','assigned'], mycrms_caller_stages())))
         : mycrms_stages();
     echo '<label>Stage'; mycrms_select('stage', $stage_options, $v('stage', 'new')); echo '</label>';
-    echo '<label>Rejection Reason (if Rejected)'; mycrms_select('rejection_reason', mycrms_rejection_reasons(), $v('rejection_reason'), 'Select reason'); echo '</label>';
-    echo '<label>Next Follow-Up<input type="datetime-local" name="next_followup_at" value="' . esc_attr(mycrms_input_dt($v('next_followup_at'))) . '"></label>';
-    echo '<label>Site Visit Date<input type="datetime-local" name="site_visit_at" value="' . esc_attr(mycrms_input_dt($v('site_visit_at'))) . '"></label>';
-    if (!mycrms_is_caller()) { echo '<label>Deal / Booked Value (₹)<input type="number" step="any" name="deal_value" value="' . esc_attr($v('deal_value')) . '"></label>'; }
+    echo '<label>Rejection Reason (if Rejected)' . mycrms_help('lead.rejection_reason'); mycrms_select('rejection_reason', mycrms_rejection_reasons(), $v('rejection_reason'), 'Select reason'); echo '</label>';
+    echo '<label>Next Follow-Up' . mycrms_help('lead.followup') . '<input type="datetime-local" name="next_followup_at" value="' . esc_attr(mycrms_input_dt($v('next_followup_at'))) . '"></label>';
+    echo '<label>Site Visit Date' . mycrms_help('lead.site_visit') . '<input type="datetime-local" name="site_visit_at" value="' . esc_attr(mycrms_input_dt($v('site_visit_at'))) . '"></label>';
+    if (!mycrms_is_caller()) { echo '<label>Deal / Booked Value (₹)' . mycrms_help('lead.deal_value') . '<input type="number" step="any" name="deal_value" value="' . esc_attr($v('deal_value')) . '"></label>'; }
     }
     if (mycrms_level() <= 3) {
         $opts = []; foreach (mycrms_assignable_users() as $u) { $opts[$u->ID] = $u->display_name . ' (' . mycrms_designation_label($u->ID) . ')'; }
-        echo '<div class="form-section"><h2>Assignment and Stage</h2></div>'; echo '<label>Assigned To'; mycrms_select('assigned_to', $opts, $v('assigned_to'), 'Unassigned'); echo '</label>';
+        echo '<div class="form-section"><h2>Assignment and Stage</h2></div>'; echo '<label>Assigned To' . mycrms_help('lead.assigned_to'); mycrms_select('assigned_to', $opts, $v('assigned_to'), 'Unassigned'); echo '</label>';
     }
     $consent = $lead ? mycrms_consent_status($lead) : 'unknown';
-    echo '<label>WhatsApp Consent'; mycrms_select('whatsapp_consent_status',
+    echo '<label>WhatsApp Consent' . mycrms_help('lead.consent'); mycrms_select('whatsapp_consent_status',
         ['unknown'=>'Unknown — not confirmed','opted_in'=>'Opted in','opted_out'=>'Opted out'],$consent);
     echo '<small>Unknown is not consent. Marketing/template automation requires Opted in.</small></label>';
     echo '<label class="full">Notes<textarea name="notes" rows="3">' . esc_textarea($v('notes')) . '</textarea></label>';
@@ -2005,7 +2069,7 @@ function mycrms_page_lead_detail($lead): void {
     if ($lead->bhk) { $conds[] = '(bhk=%s OR bhk="")'; $args[] = $lead->bhk; }
     $sql = 'SELECT * FROM ' . mycrms_table('properties') . ' WHERE ' . implode(' AND ', $conds) . ' ORDER BY id DESC LIMIT 5';
     $matches = $wpdb->get_results($args ? $wpdb->prepare($sql, $args) : $sql);
-    echo '<h3>Matched Properties</h3>';
+    echo '<h3>Matched Properties' . mycrms_help('detail.matched') . '</h3>';
     if (!$matches) { echo '<p class="muted">No matching properties found. <a href="' . esc_url(mycrms_url('properties')) . '">View properties</a>.</p>'; }
     foreach ($matches as $p) {
         echo '<div class="list-row"><div><strong>' . esc_html($p->title) . '</strong><small>' . esc_html($p->bhk . ' BHK · ' . $p->location . ', ' . $p->city . ' · ' . mycrms_money($p->price)) . '</small></div>';
@@ -2017,7 +2081,7 @@ function mycrms_page_lead_detail($lead): void {
         wp_nonce_field('mycrms_delete_lead');
         echo '<button class="btn btn-danger btn-small" type="submit">Delete Lead</button></form>';
     }
-    echo '</section><section class="card"><h2>Timeline</h2>';
+    echo '</section><section class="card"><h2>Timeline' . mycrms_help('detail.timeline') . '</h2>';
     $act_sql = 'SELECT * FROM ' . mycrms_table('activities') . ' WHERE lead_id=%d'
         . (mycrms_level() === 5 ? " AND type IN ('create','stage','assign')" : '')
         . ' ORDER BY id DESC LIMIT 60';
@@ -2089,8 +2153,8 @@ function mycrms_page_lead_detail($lead): void {
     echo '<label>Stage'; mycrms_select('stage', $stage_options, $lead->stage); echo '</label>';
     echo '<label>Rejection Reason'; mycrms_select('rejection_reason', mycrms_rejection_reasons(), $lead->rejection_reason, 'Select if Rejected'); echo '</label>';
     echo '<label>Follow-Up Date<input type="datetime-local" name="next_followup_at" value="' . esc_attr(mycrms_input_dt($lead->next_followup_at)) . '"></label>';
-    echo '<label>Site Visit Date<input type="datetime-local" name="site_visit_at" value="' . esc_attr(mycrms_input_dt($lead->site_visit_at)) . '"></label>';
-    if (!mycrms_is_caller()) { echo '<label>Deal Value (₹)<input type="number" step="any" name="deal_value" value="' . esc_attr($lead->deal_value) . '"></label>'; }
+    echo '<label>Site Visit Date' . mycrms_help('lead.site_visit') . '<input type="datetime-local" name="site_visit_at" value="' . esc_attr(mycrms_input_dt($lead->site_visit_at)) . '"></label>';
+    if (!mycrms_is_caller()) { echo '<label>Deal Value (₹)' . mycrms_help('lead.deal_value') . '<input type="number" step="any" name="deal_value" value="' . esc_attr($lead->deal_value) . '"></label>'; }
     echo '<button class="btn btn-block" type="submit">Update Stage</button></form><hr>';
     // Log call
     echo '<form id="quick-log" class="quick-log" method="post" enctype="multipart/form-data" action="' . esc_url(admin_url('admin-post.php')) . '"><h3>Log Call</h3>';
@@ -2100,11 +2164,11 @@ function mycrms_page_lead_detail($lead): void {
     echo '<div class="qchips" data-target="disposition" role="group" aria-label="Call outcome">';
     foreach ($quick as $k => $lab) { if (isset(mycrms_dispositions()[$k])) { echo '<button type="button" class="chip" data-val="' . esc_attr($k) . '">' . esc_html($lab) . '</button>'; } }
     echo '</div>';
-    echo '<label>Disposition'; mycrms_select('disposition', mycrms_dispositions(), 'connected'); echo '</label>';
-    echo '<label>Duration (minutes)<input type="number" step="0.5" min="0" name="duration_minutes" value="0"></label>';
+    echo '<label>Disposition' . mycrms_help('detail.disposition'); mycrms_select('disposition', mycrms_dispositions(), 'connected'); echo '</label>';
+    echo '<label>Duration (minutes)' . mycrms_help('detail.duration') . '<input type="number" step="0.5" min="0" name="duration_minutes" value="0"></label>';
     echo '<div class="qchips" data-target="duration_minutes" role="group" aria-label="Call length"><button type="button" class="chip" data-val="1">1 min</button><button type="button" class="chip" data-val="2">2 min</button><button type="button" class="chip" data-val="5">5 min</button><button type="button" class="chip" data-val="10">10 min</button></div>';
     echo '<label>Call Notes<textarea name="notes" rows="2" placeholder="What was discussed?"></textarea></label>';
-    echo '<label>Next Follow-Up<input type="datetime-local" name="next_followup_at"></label>';
+    echo '<label>Next Follow-Up' . mycrms_help('lead.followup') . '<input type="datetime-local" name="next_followup_at"></label>';
     echo '<div class="qchips" data-target="next_followup_at" role="group" aria-label="Quick follow-up"><button type="button" class="chip" data-days="0" data-at="18:00">Today 6 pm</button><button type="button" class="chip" data-days="1" data-at="11:00">Tomorrow 11 am</button><button type="button" class="chip" data-days="3" data-at="11:00">In 3 days</button><button type="button" class="chip" data-days="7" data-at="11:00">Next week</button></div>';
     echo '<details class="more"><summary>More: direction, recording</summary>';
     echo '<label>Direction'; mycrms_select('direction', ['outgoing'=>'Outgoing','incoming'=>'Incoming'], 'outgoing'); echo '</label>';
@@ -2128,7 +2192,7 @@ function mycrms_page_lead_detail($lead): void {
     wp_nonce_field('mycrms_lead_extras');
     echo '<label>Feedback<textarea name="visit_feedback" rows="3">' . esc_textarea($lead->visit_feedback ?? '') . '</textarea></label>';
     $checklist = json_decode((string) ($lead->booking_checklist ?? ''),true) ?: [];
-    echo '<h3>Booking Checklist</h3>';
+    echo '<h3>Booking Checklist' . mycrms_help('detail.checklist') . '</h3>';
     foreach (['token_received'=>'Token received','agreement'=>'Agreement signed','kyc'=>'KYC complete','loan'=>'Loan / payment plan','registration'=>'Registration scheduled'] as $key=>$label) {
         echo '<label class="check"><input type="checkbox" name="booking_checklist[]" value="' . esc_attr($key) . '"'
             . checked(in_array($key,$checklist,true),true,false) . '> ' . esc_html($label) . '</label>';
@@ -2289,7 +2353,7 @@ function mycrms_page_followups(): void {
         echo '<form class="filters card" method="get" action="' . esc_url(mycrms_url('follow-ups')) . '">';
         echo '<input type="hidden" name="tab" value="' . esc_attr($tab) . '">';
         $opts = []; foreach (mycrms_assignable_users() as $u) { $opts[$u->ID] = $u->display_name . ' (' . mycrms_designation_label($u->ID) . ')'; }
-        echo '<label>Assigned User'; mycrms_select('user_id', $opts, (string) $user_filter, 'All Users'); echo '</label>';
+        echo '<label>Assigned User' . mycrms_help('leads.assigned'); mycrms_select('user_id', $opts, (string) $user_filter, 'All Users'); echo '</label>';
         echo '<button class="btn" type="submit">Filter</button></form>';
     }
     echo '<div class="card">';
@@ -2448,7 +2512,7 @@ function mycrms_page_calls(): void {
         . '<div class="kpi"><span class="kpi-icon">' . mycrms_icon('chart') . '</span><span class="label">Connect Rate</span><strong>'
         . ($total_calls ? round($total_connected * 100 / $total_calls, 1) : 0) . '%</strong></div></div>';
     echo '<section class="card"><h2>Per-Caller Summary</h2><div class="table-wrap"><table class="table"><thead><tr>'
-        . '<th>Caller</th><th>Calls</th><th>Connected</th><th>Connect %</th><th>Unique Leads</th><th>Talk Time</th><th>Avg</th><th>Recordings</th><th>Last Call</th></tr></thead><tbody>';
+        . '<th>Caller</th><th>Calls</th><th>Connected</th><th>Connect %' . mycrms_help('calls.connect_pct') . '</th><th>Unique Leads</th><th>Talk Time</th><th>Avg</th><th>Recordings</th><th>Last Call</th></tr></thead><tbody>';
     $tot = ['calls'=>0,'connected'=>0,'unique'=>0,'talk'=>0,'recordings'=>0];
     foreach ($summary as $r) {
         $tot['calls'] += (int) $r->calls; $tot['connected'] += (int) $r->connected;
@@ -2561,7 +2625,7 @@ function mycrms_property_form($p): void {
     echo '<label>Title *<input name="title" required value="' . esc_attr($v('title')) . '" placeholder="3 BHK Flat in Green Heights"></label>';
     echo '<label>Listing Type'; mycrms_select('listing_type', ['sale'=>'Sale','rent'=>'Rent'], $v('listing_type', 'sale')); echo '</label>';
     echo '<label>Property Type'; mycrms_select('property_type', ['flat'=>'Flat','villa'=>'Villa','plot'=>'Plot','commercial'=>'Commercial','office'=>'Office'], $v('property_type'), 'Select'); echo '</label>';
-    echo '<label>BHK'; mycrms_select('bhk', ['1'=>'1 BHK','2'=>'2 BHK','3'=>'3 BHK','4'=>'4 BHK','5+'=>'5+ BHK'], $v('bhk'), 'Select'); echo '</label>';
+    echo '<label>BHK' . mycrms_help('lead.bhk'); mycrms_select('bhk', ['1'=>'1 BHK','2'=>'2 BHK','3'=>'3 BHK','4'=>'4 BHK','5+'=>'5+ BHK'], $v('bhk'), 'Select'); echo '</label>';
     echo '<label>Price (₹)<input type="number" step="any" name="price" value="' . esc_attr($v('price')) . '"></label>';
     echo '<label>City<input name="city" value="' . esc_attr($v('city')) . '"></label>';
     echo '<label>Location<input name="location" value="' . esc_attr($v('location')) . '"></label>';
@@ -2765,7 +2829,7 @@ function mycrms_page_team(): void {
         if (mycrms_level() === 2 && $lvl < 3) { continue; }
         $role_opts[$r[0]] = 'Level ' . $lvl . ' — ' . $r[1];
     }
-    echo '<label>Role Level'; mycrms_select('role', $role_opts, 'crm_sales'); echo '</label>';
+    echo '<label>Role Level' . mycrms_help('team.role'); mycrms_select('role', $role_opts, 'crm_sales'); echo '</label>';
     echo '<label>Team'; mycrms_select('team_id', $team_opts, '', 'No Team'); echo '</label>';
     echo '<label>Designation'; mycrms_select('designation', mycrms_designations(), mycrms_default_designation('crm_sales')); echo '</label>';
     echo '<label>Initial Password (leave blank to auto-generate and email)<input type="password" name="password" autocomplete="new-password"></label>';
@@ -2816,9 +2880,9 @@ function mycrms_page_import(): void {
     echo '<p class="muted">Name and phone are required. Leads with duplicate phone numbers will be skipped. Source keys: ' . esc_html(implode(', ', array_keys(mycrms_sources()))) . '</p>';
     echo '<form method="post" enctype="multipart/form-data" action="' . esc_url(admin_url('admin-post.php')) . '">';
     echo '<input type="hidden" name="action" value="mycrms_import_leads">'; wp_nonce_field('mycrms_import_leads');
-    echo '<label>CSV File<input type="file" name="csv" accept=".csv" required></label>';
+    echo '<label>CSV File' . mycrms_help('import.csv') . '<input type="file" name="csv" accept=".csv" required></label>';
     $opts = []; foreach (mycrms_assignable_users() as $u) { $opts[$u->ID] = $u->display_name; }
-    echo '<label>Assign all to (optional)'; mycrms_select('assign_to', $opts, '', 'Unassigned'); echo '</label>';
+    echo '<label>Assign all to (optional)' . mycrms_help('import.assign'); mycrms_select('assign_to', $opts, '', 'Unassigned'); echo '</label>';
     echo '<button class="btn" type="submit">Import Leads</button></form>';
     echo '<details><summary>Sample CSV</summary><pre>name,phone,email,city,source,product_interest
 Ramesh Gupta,9876543210,ramesh@example.com,Delhi,meta,3 BHK Flat
@@ -2858,7 +2922,7 @@ function mycrms_page_settings(): void {
     echo '<label data-setting-tab="general">Business Type'; mycrms_select('business_type', ['broker'=>'Broker','developer'=>'Developer','both'=>'Both (Broker + Developer)'], $s['business_type']); echo '</label>';
     echo '<label class="check" data-setting-tab="general"><input type="checkbox" name="daily_report_email" value="1"' . checked($s['daily_report_email'], '1', false) . '> Daily email report to Owner/Manager</label>';
 
-    echo '<div class="full settings-section" data-setting-tab="general"><h2>Public Landing Page</h2>'
+    echo '<div class="full settings-section" data-setting-tab="general"><h2>Public Landing Page' . mycrms_help('set.landing') . '</h2>'
         . '<label class="check"><input type="checkbox" name="landing_enabled" value="1"' . checked($s['landing_enabled'] ?? '0', '1', false) . '> Show a public landing page at the site home (visitors see it; logged-in team members go straight to the CRM)</label>'
         . '<small class="muted">Off by default. Turning it on replaces your site home page for visitors. Add <code>?nolanding=1</code> to the home URL to see the normal home page.</small>'
         . '<label>Headline<input name="landing_headline" maxlength="120" value="' . esc_attr($s['landing_headline'] ?? '') . '"></label>'
@@ -2905,7 +2969,7 @@ function mycrms_page_settings(): void {
     echo '<p>Send portal, Meta, and website leads to this endpoint:</p><pre>POST ' . esc_html(rest_url('mycrm/v1/leads/capture')) . "\n"
         . 'Header: X-CRM-Key: [masked below]' . "\n"
         . 'JSON: {"name":"Ramesh","phone":"9876543210","email":"","city":"Delhi","source":"meta","campaign":"","product_interest":"3 BHK","whatsapp_opt_in":true}</pre>'
-        . '<label>Webhook Key<span class="secret-field"><input id="webhook-key" type="password" readonly value="'
+        . '<label>Webhook Key' . mycrms_help('set.webhook_key') . '<span class="secret-field"><input id="webhook-key" type="password" readonly value="'
         . esc_attr($wk_show ?: str_repeat('•', 28) . substr((string) $s['webhook_key'], -4)) . '" autocomplete="off">'
         . ($wk_show ? '<button class="btn btn-ghost btn-small" type="button" data-secret-toggle="webhook-key">Reveal</button><button class="btn btn-ghost btn-small" type="button" data-copy-target="webhook-key">Copy</button>' : '')
         . '</span><small class="muted">' . ($wk_show ? 'Copy this key now. It is shown once.' : 'The key is hidden for safety. Press “Regenerate Webhook Key” to get a new one (shown once).') . '</small></label></div>';
@@ -2917,13 +2981,13 @@ function mycrms_page_settings(): void {
         . '<label>Or external APK link (HTTPS, used only if no file is uploaded)<input type="url" name="apk_url" value="' . esc_attr($s['apk_url']) . '" placeholder="https://…/mycrm-companion.apk"><small>Link to your signed companion APK (for example a GitHub Release asset). Shown as the Download button on the Call App page.</small></label></div>';
     echo '<div class="full" data-setting-tab="advanced"><h2>Updates Source</h2>'
         . '<p class="muted">GitHub releases are checked automatically (public repo needs no token). Optional: an HTTPS release manifest and RSA public key as a fallback. Updates appear in WordPress Plugins only when the manifest signature and ZIP SHA-256 verify. Keep the previous ZIP and a site backup for rollback.</p>'
-        . '<label>GitHub Repository<input name="github_repo" value="' . esc_attr($s['github_repo'] ?? 'DevlopersField/mycro') . '"></label>'
+        . '<label>GitHub Repository' . mycrms_help('set.github') . '<input name="github_repo" value="' . esc_attr($s['github_repo'] ?? 'DevlopersField/mycro') . '"></label>'
         . '<label>GitHub Token (optional — public repos need none)<input type="password" name="github_token" value="" placeholder="' . esc_attr(!empty($s['github_token']) ? 'Saved — leave blank to keep' : 'Fine-grained token, Contents read-only') . '" autocomplete="off"></label>'
         . '<label class="check"><input type="checkbox" name="clear_github_token" value="1"> Clear saved GitHub token</label>'
         . '<label>Release Manifest URL<input type="url" name="update_manifest_url" placeholder="https://example.com/mycrm/manifest.json" value="' . esc_attr($s['update_manifest_url'] ?? '') . '"></label>'
         . '<label>Update Public Key<textarea name="update_public_key" rows="5" placeholder="-----BEGIN PUBLIC KEY-----">' . esc_textarea($s['update_public_key'] ?? '') . '</textarea></label>'
         . '<p class="muted">Current version: ' . esc_html(MYCRMS_VERSION) . ' · Previous version: ' . esc_html((string) get_option('mycrms_previous_version','—')) . '</p></div>';
-    echo '<div class="full danger-zone" data-setting-tab="advanced"><h2>Danger Zone</h2><p class="muted">Only enable this if CRM data should be permanently deleted on uninstall.</p>'; echo '<label class="check full"><input type="checkbox" name="delete_data_on_uninstall" value="1"' . checked($s['delete_data_on_uninstall'], '1', false) . '> Delete all CRM data when the plugin is uninstalled (leave off to retain data)</label>';
+    echo '<div class="full danger-zone" data-setting-tab="advanced"><h2>Danger Zone' . mycrms_help('set.danger') . '</h2><p class="muted">Only enable this if CRM data should be permanently deleted on uninstall.</p>'; echo '<label class="check full"><input type="checkbox" name="delete_data_on_uninstall" value="1"' . checked($s['delete_data_on_uninstall'], '1', false) . '> Delete all CRM data when the plugin is uninstalled (leave off to retain data)</label>';
     echo '</div><div class="full form-actions sticky-save"><button class="btn" type="submit">Save Settings</button></div></form>';
 
     echo '<div class="grid-2">';
@@ -4095,7 +4159,7 @@ function mycrms_page_automations(array $parts): void {
     echo '</tbody></table></div></section>';
     // Smart lists + routing report + device pairing summary
     $smart = mycrms_level() <= 2 ? $wpdb->get_results('SELECT * FROM ' . mycrms_table('smart_lists') . ' ORDER BY id DESC LIMIT 20') : [];
-    echo '<div class="grid-2"><section class="card"><h2>Smart Lists</h2>';
+    echo '<div class="grid-2"><section class="card"><h2>Smart Lists' . mycrms_help('auto.smartlist') . '</h2>';
     if (!$smart) { echo '<p class="muted">Save lead filters as a smart list from the Leads screen filters below.</p>'; }
     foreach ($smart as $list) {
         echo '<div class="list-row"><div><strong>' . esc_html($list->name) . '</strong><small>'
@@ -5832,9 +5896,9 @@ function mycrms_page_call_app(): void {
     echo '<section class="card step"><h2>2. Connect this phone</h2>';
     if ($code) {
         echo '<p class="muted">Enter in the app (valid 15 minutes, one use). Or open the link on the phone with the app installed.</p>'
-            . '<label>Server address<span class="secret-field"><input id="app-server" readonly value="' . esc_attr(home_url('/')) . '">'
+            . '<label>Server address' . mycrms_help('app.server') . '<span class="secret-field"><input id="app-server" readonly value="' . esc_attr(home_url('/')) . '">'
             . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="app-server">Copy</button></span></label>'
-            . '<label>Pairing code<span class="secret-field"><input id="app-code" readonly class="pair-code" value="' . esc_attr($code) . '">'
+            . '<label>Pairing code' . mycrms_help('app.pairing') . '<span class="secret-field"><input id="app-code" readonly class="pair-code" value="' . esc_attr($code) . '">'
             . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="app-code">Copy</button></span></label>'
             . '<p class="btn-row"><a class="btn" href="' . esc_url($pair_link) . '">Open app and connect</a>'
             . '<button class="btn btn-ghost" type="button" data-share-title="Connect phone" data-share-url="' . esc_attr($pair_link) . '" data-share-text="' . esc_attr('Connect your phone to ' . mycrms_app_name() . ' (valid 15 min, one use): ' . $pair_link) . '">Share pairing link</button></p>';
@@ -5921,13 +5985,33 @@ function mycrms_guide_shot(string $file, string $caption): void {
     echo '<figure class="guide-shot"><img loading="lazy" src="' . esc_url(MYCRMS_URL . 'assets/guide/' . $file . '?ver=' . MYCRMS_VERSION) . '" alt="' . esc_attr($caption) . '"><figcaption>' . esc_html($caption) . '</figcaption></figure>';
 }
 function mycrms_page_guide(): void {
-    $toc = ['start'=>'Quick start','roles'=>'Roles and access','leads'=>'Leads','lead-page'=>'Lead page and stages','pipeline'=>'Pipeline','followups'=>'Follow-ups and calendar',
+    $toc = ['day'=>'Your day in 5 steps','start'=>'Quick start','roles'=>'Roles and access','leads'=>'Leads','lead-page'=>'Lead page and stages','pipeline'=>'Pipeline','followups'=>'Follow-ups and calendar',
         'calls'=>'Calls and reports','call-app'=>'Mobile App','apk-publish'=>'Publish the APK (Owner)','landing'=>'Public landing page','whatsapp'=>'WhatsApp','automations'=>'Automations','settings'=>'Settings and updates','security'=>'Security and privacy','help'=>'Troubleshooting','api'=>'Phone app API (developers)'];
     echo '<div class="page-head"><div><h1>Guide</h1><p class="subtitle">How to use ' . esc_html(mycrms_app_name()) . ' — one page, with screenshots.</p></div>'
         . (mycrms_level() === 1 ? '<a class="btn btn-ghost" href="' . esc_url(mycrms_url('settings')) . '">Back to Settings</a>' : '') . '</div>';
     echo '<div class="guide-layout"><nav class="guide-toc" aria-label="Guide sections">';
     foreach ($toc as $id => $label) { echo '<a href="#' . esc_attr($id) . '">' . esc_html($label) . '</a>'; }
     echo '</nav><div class="guide-body">';
+
+    $lv = mycrms_level(); $mine = $lv === 1 ? 'owner' : ($lv === 2 || $lv === 3 ? 'manager' : 'sales');
+    $days = [
+      'sales'=>['Sales Executive',['Open <b>Follow-Ups</b>. Start with <b>Today &amp; Overdue</b>.','Tap <b>Call</b> beside a lead. Your phone dials.','Open the lead. In <b>Log Call</b>, tap what happened. Press <b>Save Call Log</b>.','Tap <b>WhatsApp</b> to send the filled message (needs customer consent).','Set <b>Next Follow-Up</b> with a chip like <b>Today 6 pm</b>.'],
+        ['I cannot see a lead.'=>'You see only your own leads. Ask your manager.','Duplicate phone number.'=>'The lead already exists. Open it from the message.','No WhatsApp button.'=>'Edit the lead. Set WhatsApp consent to Yes.','Cannot save Rejected or Follow-Up.'=>'Fill the reason or date the form asks for.','My call has no recording.'=>'Check Mobile App shows Connected. Set phone battery to Unrestricted.']],
+      'manager'=>['Manager',['Open <b>Dashboard</b>. Read new leads, overdue and follow-ups today.','Open <b>Leads</b>. Tick the new leads.','Pick a person in <b>Assign to</b>. Press <b>Bulk Assign</b>.','Open <b>Follow-Ups</b>. Check <b>Overdue</b> for each person.','Open <b>Reports</b> and <b>Call Reports</b>. Check calls, connect rate, conversions.'],
+        ['Bulk Assign is grey.'=>'Tick at least one lead first.','Import skipped rows.'=>'Those phones already exist, or the phone is invalid.','Excel file rejected.'=>'Save it as CSV UTF-8 first.','A person cannot log in.'=>'Open <b>Team</b>. Check the user is active.','Numbers look wrong.'=>'Check the date range and user filter. Press <b>Filter</b>.']],
+      'owner'=>['Owner',['Open <b>Settings &gt; General</b>. Set company name and logo. Press <b>Save Settings</b>.','Open <b>Team</b>. Press <b>Add User</b> for each manager and salesperson.','Open <b>Settings &gt; WhatsApp</b>. Add your business number and templates.','Open <b>Mobile App</b>. Press <b>Download APK</b>. Install it. Press <b>Generate pairing code</b>.','Open <b>Automations</b>. Edit a preset. <b>Validate</b>, <b>Test (Dry Run)</b>, then <b>Publish</b>.'],
+        ['Check for Updates fails.'=>'The server needs internet. A private repo needs a token in <b>Settings &gt; Advanced</b>.','Phone says invalid code.'=>'Codes last 15 minutes and work once. Make a new one.','No APK to download.'=>'Press <b>Fetch latest APK</b> in <b>Settings &gt; Mobile App</b>.','Lost a phone.'=>'<b>Mobile App</b> &gt; <b>Disconnect</b> beside the phone.','Leads from ads do not arrive.'=>'Check the webhook key in <b>Settings &gt; Webhooks</b>. Regenerate it if unsure.']],
+    ];
+    echo '<section class="card" id="day"><h2>Your day in 5 steps</h2><p class="muted">Pick your role. Your own role opens first.</p>';
+    foreach ([$mine] + array_diff(['sales','manager','owner'], [$mine]) as $k) {
+        $d = $days[$k]; if (!is_array($d)) { continue; }
+        echo '<details class="role-guide"' . ($k === $mine ? ' open' : '') . '><summary>' . esc_html($d[0]) . '</summary><ol>';
+        foreach ($d[1] as $stp) { echo '<li>' . wp_kses($stp, ['b'=>[]]) . '</li>'; }
+        echo '</ol><h3>Common problems</h3><ul>';
+        foreach ($d[2] as $q => $a) { echo '<li><strong>' . esc_html($q) . '</strong> ' . wp_kses($a, ['b'=>[]]) . '</li>'; }
+        echo '</ul></details>';
+    }
+    echo '<div class="guide-tip">Look for the <span class="hlp-sample">i</span> icon next to a field. Tap it to see what the field means. The round <b>?</b> button at the bottom-right opens quick answers.</div></section>';
 
     echo '<section class="card" id="start"><h2>Quick start</h2><ol>'
         . '<li>Open <code>/crm/</code> and log in with the email and password your manager gave you.</li>'

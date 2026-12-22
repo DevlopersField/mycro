@@ -20,7 +20,8 @@ CREATE TABLE `wp_crm_activities` (
   `new_value` varchar(120) COLLATE utf8mb4_unicode_520_ci DEFAULT '',
   `created_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
-  KEY `lead_id` (`lead_id`)
+  KEY `lead_id` (`lead_id`),
+  KEY `type_created` (`type`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_520_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `wp_crm_audit_logs`;
@@ -101,7 +102,8 @@ CREATE TABLE `wp_crm_followups` (
   `created_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
   KEY `user_status_due` (`user_id`,`status`,`due_at`),
-  KEY `lead_id` (`lead_id`)
+  KEY `lead_id` (`lead_id`),
+  KEY `status_due` (`status`,`due_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_520_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `wp_crm_lead_tags`;
@@ -175,7 +177,9 @@ CREATE TABLE `wp_crm_leads` (
   KEY `team_id` (`team_id`),
   KEY `channel_partner_id` (`channel_partner_id`),
   KEY `booked_at` (`booked_at`),
-  KEY `site_visit_done_at` (`site_visit_done_at`)
+  KEY `site_visit_done_at` (`site_visit_done_at`),
+  KEY `created_at` (`created_at`),
+  KEY `site_visit_at` (`site_visit_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_520_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `wp_crm_media`;

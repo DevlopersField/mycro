@@ -799,3 +799,36 @@ fit();window.addEventListener('resize',fit);})();
     if(same && history.length>1){ history.back(); } else { location.href=home; }
   });
 })();
+
+/* v1.14 help icons + quick help panel */
+(function(){
+  var pop=document.getElementById('hlp-pop');
+  if(pop){
+    var cur=null;
+    var hide=function(){if(!cur)return;cur.setAttribute('aria-expanded','false');cur.removeAttribute('aria-describedby');pop.hidden=true;cur=null;};
+    var show=function(b){
+      if(cur===b){hide();return;} hide();
+      pop.textContent=b.getAttribute('data-hlp');pop.hidden=false;
+      b.setAttribute('aria-expanded','true');b.setAttribute('aria-describedby','hlp-pop');cur=b;
+      var r=b.getBoundingClientRect(),pw=pop.offsetWidth,ph=pop.offsetHeight;
+      var left=Math.max(12,Math.min(r.left+r.width/2-pw/2,innerWidth-pw-12));
+      var top=r.bottom+8;if(top+ph>innerHeight-12)top=Math.max(12,r.top-ph-8);
+      pop.style.left=left+'px';pop.style.top=top+'px';
+    };
+    document.addEventListener('click',function(e){
+      var b=e.target.closest&&e.target.closest('.hlp');
+      if(b){e.preventDefault();e.stopPropagation();show(b);return;}
+      if(!e.target.closest('#hlp-pop'))hide();
+    },true);
+    document.addEventListener('keydown',function(e){if(e.key==='Escape'&&cur){var b=cur;hide();b.focus();}});
+    addEventListener('scroll',hide,{passive:true});addEventListener('resize',hide);
+  }
+  var fab=document.getElementById('help-fab'),panel=document.getElementById('help-panel'),close=document.getElementById('help-close');
+  if(fab&&panel){
+    var setOpen=function(o){panel.hidden=!o;fab.setAttribute('aria-expanded',o?'true':'false');if(o){var f=panel.querySelector('summary');if(f)f.focus();}else{fab.focus();}};
+    fab.addEventListener('click',function(){setOpen(panel.hidden);});
+    if(close)close.addEventListener('click',function(){setOpen(false);});
+    document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!panel.hidden)setOpen(false);});
+    document.addEventListener('click',function(e){if(!panel.hidden&&!e.target.closest('#help-panel')&&!e.target.closest('#help-fab'))setOpen(false);});
+  }
+})();
