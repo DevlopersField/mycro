@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.9.8
+Stable tag: 1.9.9
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,9 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.9.9 =
+* Sidebar: even spacing between items. Item height now scales with screen height (30-48px) so every item fits without scrolling, collapsed or expanded. Profile link hidden from the desktop sidebar (the profile card below already opens it).
 
 = 1.9.8 =
 * Fix: collapsing the left sidebar no longer hides page content under the rail (content now starts beside it). Collapsed rail and expanded sidebar fit short screens: compact items, all icons visible, profile/logout pinned at the bottom, no scrollbar on the rail.

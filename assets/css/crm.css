@@ -681,3 +681,15 @@ body.sidebar-collapsed .profile-logout{padding:6px;min-height:0;justify-content:
  .sidebar .profile-footer{padding:8px}
  body.sidebar-collapsed .nav-item{min-height:31px}
 }
+
+/* Sidebar rhythm v1.9.9: item pitch scales with screen height so spacing is even and nothing scrolls */
+.sidebar{--nav-n:17;--nav-reserve:200px}
+body.sidebar-collapsed .sidebar{--nav-reserve:186px}
+.sidebar nav{gap:0}
+.sidebar .nav-item,body.sidebar-collapsed .nav-item{
+ min-height:clamp(30px,calc((100dvh - var(--nav-reserve)) / var(--nav-n)),48px);
+ height:clamp(30px,calc((100dvh - var(--nav-reserve)) / var(--nav-n)),48px);
+ padding-top:0;padding-bottom:0;margin:0;display:flex;align-items:center;box-sizing:border-box}
+body.sidebar-collapsed .nav-item{justify-content:center;padding-left:0;padding-right:0}
+.sidebar nav{overflow-y:auto;scrollbar-width:thin}
+@media(min-width:901px){.sidebar nav .nav-item[href$="/profile/"]{display:none}}

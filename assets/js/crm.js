@@ -743,3 +743,8 @@ document.addEventListener('click',function(e){
  if(ch){var i=document.getElementById('app-path');if(i){i.value=ch.getAttribute('data-path-set');i.focus();}
   document.querySelectorAll('[data-path-set]').forEach(function(c){c.classList.toggle('active',c===ch);});}
 });
+
+
+/* Sidebar rhythm (v1.9.9): tell CSS how many items to space */
+(function(){var s=document.querySelector('.sidebar');if(!s)return;function fit(){var n=0;s.querySelectorAll('nav .nav-item').forEach(function(a){if(a.offsetParent!==null)n++;});if(n)s.style.setProperty('--nav-n',n);}
+fit();window.addEventListener('resize',fit);})();
