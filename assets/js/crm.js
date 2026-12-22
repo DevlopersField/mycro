@@ -379,7 +379,7 @@ document.addEventListener('submit',function(e){
  var status=document.getElementById('update-check-status');
  if(status)status.textContent='Checking for updates...';
  var c=new AbortController();var timer=setTimeout(function(){c.abort();},12000);
- fetch(f.action.replace('admin-post.php','admin-ajax.php'),{method:'POST',body:new FormData(f),signal:c.signal,credentials:'same-origin'})
+ fetch((f.getAttribute('action')||'').replace('admin-post.php','admin-ajax.php'),{method:'POST',body:new FormData(f),signal:c.signal,credentials:'same-origin'})
  .then(function(r){return r.text();}).then(function(t){
    clearTimeout(timer);
    var j=null;try{j=JSON.parse(t);}catch(err){}
@@ -462,7 +462,7 @@ function render(){
   stage.appendChild(d);
  });
  stage.style.width=maxX+'px';stage.style.height=maxY+'px';svg.setAttribute('width',maxX);svg.setAttribute('height',maxY);
- lines();inspector();
+ lines();inspector();status();
  if(!g.nodes.length){var em=el('div','flow-empty','No steps yet. Use “Add Node” below.');stage.appendChild(em);}
 }
 function lines(){
@@ -470,7 +470,7 @@ function lines(){
  function edge(x1,y1,x2,y2,label,color){
   var dy=Math.max(40,Math.abs(y2-y1)/2),p=svgEl('path',{class:'flow-edge',d:'M'+x1+' '+y1+' C '+x1+' '+(y1+dy)+', '+x2+' '+(y2-dy)+', '+x2+' '+y2,fill:'none',stroke:color||'#6d5df6','stroke-width':2,'marker-end':'url(#flow-arrow)'});
   svg.appendChild(p);
-  if(label){var t=svgEl('text',{class:'flow-label',x:(x1+x2)/2+(x2>=x1?6:-6),y:(y1+y2)/2,'text-anchor':x2>=x1?'start':'end'});t.textContent=label;svg.appendChild(t);}
+  if(label){var t=svgEl('text',{class:'flow-label',x:x1+(x2-x1)*0.82,y:y1+(y2-y1)*0.82-8,'text-anchor':'middle'});t.textContent=label;svg.appendChild(t);}
  }
  if(g.nodes[0])edge(g.nodes[0].x+W/2,24+H-14,g.nodes[0].x+W/2,g.nodes[0].y,'');
  g.nodes.forEach(function(n){var o=outs(n);
@@ -484,6 +484,71 @@ function field(label,node){var l=el('label','',label);l.appendChild(node);return
 function nodeSelect(cur,onc,allowBlank){var s=el('select');var o=el('option','','— none (end) —');o.value='';s.appendChild(o);
  g.nodes.forEach(function(n){var op=el('option','',pretty(n.type)+' · '+n.id);op.value=n.id;if(n.id===cur)op.selected=true;s.appendChild(op);});
  s.addEventListener('change',function(){onc(s.value);save();render();});return s;}
+
+var REASONS={price_high:'Price high',no_budget:'No budget',not_interested:'Not interested',no_requirement:'No requirement',timing:'Timing',competitor:'Competitor',already_purchased:'Already purchased',no_response:'No response',location:'Location',not_fit:'Not fit',loan_issue:'Loan issue',other:'Other'};
+var FIELDS={stage:'Stage',source:'Source',city:'City',budget:'Budget',rejection_reason:'Rejection reason',disposition:'Last call disposition',days_in_stage:'Days in stage',call_count:'Call count',opt_in:'WhatsApp opt-in (1/0)',tag:'Tag'};
+var OPS={equals:'equals',not_equals:'does not equal','in':'is one of',not_in:'is not one of',gt:'greater than',gte:'at least',lt:'less than',lte:'at most',contains:'contains'};
+var TOK=['{name}','{phone}','{property}','{business_number}','{site_visit_at}','{followup_at}'];
+var DESC={wait_delay:'Pause for minutes / hours / days',wait_until:'Pause until a lead date',wait_event:'Pause until an event happens',if_else:'Branch Yes / No on a lead field',switch:'Branch by the value of a field',assign:'Round-robin or least-loaded owner',change_stage:'Move lead to a stage',add_tag:'Add a tag',remove_tag:'Remove a tag',create_followup:'Create a follow-up task',send_email:'Email the lead (quiet hours + opt-out)',send_whatsapp_template:'WhatsApp template or click-to-chat task',notify:'Internal notification',add_note:'Write a timeline note',enroll_workflow:'Start another workflow',remove_workflow:'Exit another workflow',webhook:'POST to an allow-listed URL',goal:'Goal reached',end:'End of the workflow'};
+var CATS={utility:'Utility (service message)',marketing:'Marketing (7-day cap)'};
+var SCHEMA={
+ wait_delay:[['minutes','Minutes','number'],['hours','Hours','number'],['days','Days','number']],
+ wait_until:[['field','Lead date','select',{site_visit_at:'Site visit date',next_followup_at:'Next follow-up date'}],['offset_hours','Offset hours (negative = before)','number']],
+ wait_event:[['event','Wait for event','select',{lead_assigned:'Lead assigned',stage_changed:'Stage changed',call_logged:'Call logged',site_visit_done:'Site visit done',site_visit_scheduled:'Site visit scheduled'}],['timeout_hours','Timeout (hours)','number']],
+ if_else:[['field','Check field','select',FIELDS],['operator','Operator','select',OPS],['value','Value (comma-separated for “is one of”)','auto']],
+ 'switch':[['field','Switch on field','select',FIELDS]],
+ assign:[['mode','Assignment mode','select',{round_robin:'Round-robin',least_loaded:'Least loaded'}],['team_id','Team ID (optional pool)','number'],['user_id','Fixed user ID (optional)','number']],
+ change_stage:[['stage','Move to stage','stage'],['rejection_reason','Rejection reason (if Rejected)','select',REASONS],['followup_days','Follow-up in days (if Follow-Up)','number']],
+ add_tag:[['tag','Tag','text']],remove_tag:[['tag','Tag','text']],
+ create_followup:[['title','Task title','text','tok'],['days','Due in days','number']],
+ send_email:[['subject','Subject','text','tok'],['body','Body','textarea','tok'],['category','Message type','select',CATS]],
+ send_whatsapp_template:[['category','Message type','select',CATS]],
+ notify:[['target','Notify','select',{assignee:'Lead owner',managers:'Owner + Managers'}],['title','Title','text','tok'],['body','Message','textarea','tok']],
+ add_note:[['body','Note','textarea','tok']],
+ enroll_workflow:[['workflow_id','Workflow ID','number']],remove_workflow:[['workflow_id','Workflow ID','number']],
+ webhook:[['url','HTTPS URL','text']]
+};
+function tokBar(input){var b=el('div','token-bar');TOK.forEach(function(t){var c=el('button','token-chip',t);c.type='button';
+ c.addEventListener('click',function(){var a=input.selectionStart==null?input.value.length:input.selectionStart,z=input.selectionEnd==null?a:input.selectionEnd;
+  input.value=input.value.slice(0,a)+t+input.value.slice(z);input.focus();input.selectionStart=input.selectionEnd=a+t.length;input.dispatchEvent(new Event('change',{bubbles:true}));});b.appendChild(c);});return b;}
+function typedInput(n,def){
+ var key=def[0],kind=def[2],opts=def[3],v=n.config[key],i;
+ if(kind==='select'||kind==='stage'){var map=kind==='stage'?STG:opts;i=el('select');var b=el('option','','—');b.value='';i.appendChild(b);
+  for(var k in map){var o=el('option','',map[k]);o.value=k;if(String(v)===k)o.selected=true;i.appendChild(o);}}
+ else if(kind==='textarea'){i=el('textarea');i.rows=3;i.value=v==null?'':v;}
+ else if(kind==='auto'){i=el('input');i.value=Array.isArray(v)?v.join(', '):(v==null?'':v);}
+ else{i=el('input');if(kind==='number'){i.type='number';i.min=key==='offset_hours'?-720:0;}i.value=v==null?'':v;}
+ i.addEventListener('change',function(){var x=i.value;
+  if(kind==='number'){if(x==='')delete n.config[key];else n.config[key]=Number(x);}
+  else if(kind==='auto'){var op=n.config.operator;if(op==='in'||op==='not_in')n.config[key]=x.split(',').map(function(t){return t.trim();}).filter(Boolean);else n.config[key]=isNaN(x)||x===''?x:Number(x);}
+  else{if(x==='')delete n.config[key];else n.config[key]=x;}
+  save();if(key==='operator'||key==='field'){render();}});
+ var wrap=el('div','fld');wrap.appendChild(i);if(def[3]==='tok'||opts==='tok'){wrap.appendChild(tokBar(i));}return wrap;
+}
+function status(){
+ var box=document.getElementById('flow-status');if(!box){box=el('div','flow-status');box.id='flow-status';cv.parentNode.insertBefore(box,cv);}
+ var seen=reach(),issues=[];
+ if(!g.nodes.length)issues.push('Add at least one step.');
+ g.nodes.forEach(function(n){var nm=pretty(n.type)+' ('+n.id+')';
+  if(!seen[n.id])issues.push(nm+' is not connected to the start.');
+  if(n.type==='if_else'&&(!n.yes||!n.no))issues.push(nm+' needs both Yes and No paths.');
+  else if(n.type!=='end'&&n.type!=='goal'&&n.type!=='if_else'&&n.type!=='switch'&&!n.next)issues.push(nm+' has no next step (flow stops here). Add an End step.');
+  EDGES.forEach(function(k){if(n[k]&&!byId(n[k]))issues.push(nm+' points to a missing step.');});
+  if(n.type==='change_stage'&&!(n.config&&n.config.stage))issues.push(nm+': choose a stage.');
+  if(n.type==='change_stage'&&n.config&&n.config.stage==='rejected'&&!n.config.rejection_reason)issues.push(nm+': Rejected needs a reason.');
+  if(n.type==='change_stage'&&n.config&&n.config.stage==='follow_up'&&!n.config.followup_days)issues.push(nm+': Follow-Up needs follow-up days.');
+  if(n.type==='wait_delay'&&!(+n.config.minutes||+n.config.hours||+n.config.days))issues.push(nm+': set a delay.');
+ });
+ box.className='flow-status '+(issues.length?'has-issues':'ok');
+ box.innerHTML='';box.appendChild(el('strong','',g.nodes.length+' step'+(g.nodes.length===1?'':'s')+' · '+(issues.length?issues.length+' issue'+(issues.length===1?'':'s'):'ready to test')));
+ if(issues.length){var ul=el('ul');issues.slice(0,6).forEach(function(t){ul.appendChild(el('li','',t));});box.appendChild(ul);}
+}
+function buildPalette(){
+ var sel2=document.getElementById('new-node-type');if(!sel2||sel2.getAttribute('data-built'))return;sel2.setAttribute('data-built','1');sel2.innerHTML='';
+ var names={conditions:'Conditions',waits:'Wait',actions:'Actions',end:'Finish'};
+ Object.keys(REG).forEach(function(k){if(k==='triggers')return;var og=el('optgroup');og.label=names[k]||k;
+  REG[k].forEach(function(t){var o=el('option','',pretty(t)+(DESC[t]?' — '+DESC[t]:''));o.value=t;og.appendChild(o);});sel2.appendChild(og);});
+}
 function cfgInput(n,key){
  var v=n.config[key],isObj=v!==null&&typeof v==='object',i;
  if(key==='stage'||key==='to_stage'){i=el('select');var b=el('option','','—');b.value='';i.appendChild(b);for(var s in STG){var o=el('option','',STG[s]);o.value=s;if(v===s)o.selected=true;i.appendChild(o);}}
@@ -508,9 +573,12 @@ function inspector(){
  var ty=el('select');Object.keys(REG).forEach(function(k){if(k==='triggers')return;var og=el('optgroup');og.label=k;REG[k].forEach(function(t){var o=el('option','',pretty(t));o.value=t;if(t===n.type)o.selected=true;og.appendChild(o);});ty.appendChild(og);});
  ty.addEventListener('change',function(){n.type=ty.value;save();render();});panel.appendChild(field('Step type',ty));
  var grid=el('div','form-grid');
- Object.keys(n.config).forEach(function(k){var row=field(pretty(k),cfgInput(n,k));grid.appendChild(row);});
+ var sch=SCHEMA[n.type]||[],known={};
+ sch.forEach(function(d){known[d[0]]=1;grid.appendChild(field(d[1],typedInput(n,d)));});
+ Object.keys(n.config).forEach(function(k){if(!known[k])grid.appendChild(field(pretty(k),cfgInput(n,k)));});
+ if(DESC[n.type])panel.appendChild(el('p','muted',DESC[n.type]));
  panel.appendChild(grid);
- var ak=el('input');ak.placeholder='add setting name, e.g. days';var ab=el('button','btn btn-small btn-ghost','Add setting');ab.type='button';
+ var ak=el('input');ak.placeholder='advanced: custom setting name';var ab=el('button','btn btn-small btn-ghost','Add setting');ab.type='button';
  ab.addEventListener('click',function(){var k=ak.value.trim().replace(/[^a-z0-9_]/gi,'_');if(k&&!(k in n.config)){n.config[k]='';save();render();}});
  var ar=el('div','filters');ar.appendChild(ak);ar.appendChild(ab);panel.appendChild(ar);
  panel.appendChild(el('h4','','Connections'));
@@ -546,7 +614,7 @@ if(add)add.addEventListener('click',function(){addNode(sel&&sel!=='__t'?byId(sel
 var ar=document.getElementById('arrange-nodes');if(ar)ar.addEventListener('click',function(){layout(true);save();render();});
 ta.addEventListener('change',function(){g=parse();render();});
 var form=document.getElementById('workflow-form');if(form)form.addEventListener('submit',function(){save();});
-g=parse();if(g.nodes.length&&!sel)sel='__t';render();
+buildPalette();g=parse();if(g.nodes.length&&!sel)sel='__t';render();
 })();
 
 

@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.8.3
+Stable tag: 1.8.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,17 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.8.6 =
+* Fix (P0): Update check returned 502 on macOS/Local (PHP-FPM SIGABRT on dual-stack DNS lookup for github.com). GitHub requests now force IPv4.
+
+= 1.8.5 =
+* Fix (P1): Check for Updates froze on "Checking..." (hidden input named action shadowed form.action).
+* Settings: Test WhatsApp / Regenerate key / Audit log now show only on their own tab.
+* Mobile: 40px+ tap targets for table/list links. Canvas: branch labels no longer overlap.
+
+= 1.8.4 =
+* Automations: typed step forms (stage, delay, assignment, email, notify...), token chips, grouped step palette, live validation bar.
 
 = 1.8.3 =
 * Fix: Settings form lacked multipart encoding, so company logo upload never saved.

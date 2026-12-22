@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.8.3
+ * Version: 1.8.6
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.8.3');
+define('MYCRMS_VERSION', '1.8.6');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -2718,17 +2718,17 @@ function mycrms_page_settings(): void {
     echo '</div><div class="full form-actions sticky-save"><button class="btn" type="submit">Save Settings</button></div></form>';
 
     echo '<div class="grid-2">';
-    echo '<form class="card" method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
+    echo '<form class="card" data-setting-tab="whatsapp" method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
     echo '<input type="hidden" name="action" value="mycrms_whatsapp_test">'; wp_nonce_field('mycrms_whatsapp_test');
     echo '<h2>Test WhatsApp Connection</h2><p class="muted">This validates the saved Phone Number ID and token with Meta. It does not send a message.</p>';
     echo '<button class="btn btn-ghost" type="submit">Test Connection</button></form>';
-    echo '<form class="card" method="post" action="' . esc_url(admin_url('admin-post.php')) . '" onsubmit="return confirm(\'Generate a new webhook key? The old key will stop working.\')">';
+    echo '<form class="card" data-setting-tab="webhooks" method="post" action="' . esc_url(admin_url('admin-post.php')) . '" onsubmit="return confirm(\'Generate a new webhook key? The old key will stop working.\')">';
     echo '<input type="hidden" name="action" value="mycrms_regen_webhook">'; wp_nonce_field('mycrms_regen_webhook');
     echo '<h2>Lead Webhook Key</h2><p class="muted">Rotate the key if it may have been exposed. Update every portal after rotation.</p>';
     echo '<button class="btn btn-ghost" type="submit">Regenerate Webhook Key</button></form></div>';
 
     $audit = $wpdb->get_results('SELECT * FROM ' . mycrms_table('audit_logs') . ' ORDER BY id DESC LIMIT 20');
-    echo '<section class="card"><h2>Recent Audit Log</h2>';
+    echo '<section class="card" data-setting-tab="advanced"><h2>Recent Audit Log</h2>';
     if (!$audit) { echo '<p class="muted">No audit events yet.</p>'; }
     foreach ($audit as $row) {
         echo '<div class="list-row"><div><strong>' . esc_html(ucwords(str_replace('_', ' ', $row->action))) . '</strong>';
@@ -3800,11 +3800,11 @@ function mycrms_automation_editor(?int $id): void {
     echo '<div class="form-grid"><label>Workflow Name <span class="required">*</span><input name="name" required value="'
         . esc_attr($workflow->name ?? '') . '"></label>'
         . '<label>Description<input name="description" value="' . esc_attr($workflow->description ?? '') . '"></label></div>';
-        echo '<div class="filters"><label>Add Node<select id="new-node-type">';
+        echo '<div class="flow-toolbar"><label>Add Step<select id="new-node-type">';
     foreach (array_merge(...array_values(mycrms_node_registry())) as $type) {
         echo '<option value="' . esc_attr($type) . '">' . esc_html(str_replace('_',' ',$type)) . '</option>';
     }
-    echo '</select></label><button class="btn btn-ghost" type="button" id="add-node">Add Node</button><button class="btn btn-ghost" type="button" id="arrange-nodes">Auto-arrange</button></div>';
+    echo '</select></label><button class="btn btn-ghost" type="button" id="add-node">Add Step</button><button class="btn btn-ghost" type="button" id="arrange-nodes">Auto-arrange</button></div>';
     echo '<div class="flow-canvas" id="flow-canvas" data-registry="' . esc_attr(wp_json_encode(mycrms_node_registry())) . '" data-stages="' . esc_attr(wp_json_encode(mycrms_stages())) . '"></div>';
     echo '<details><summary>Advanced graph JSON</summary><label>Graph JSON<textarea id="graph-json" name="graph_json" rows="18">'
         . esc_textarea($graph) . '</textarea></label></details>';
@@ -4957,6 +4957,16 @@ add_filter('upgrader_pre_download', function ($reply, $package, $upgrader, $hook
 }, 10, 4);
 
 /* ---------------- GitHub private release updater v1.7.1 ---------------- */
+/* GitHub requests: force IPv4. On macOS (Local) PHP-FPM, the IPv4+IPv6 DNS lookup for hosts without AAAA
+   records (github.com, api.github.com) aborts the worker with SIGABRT, which the browser sees as a 502. */
+add_action('http_api_curl', function ($handle, $args = [], $url = '') {
+    $host = strtolower((string) wp_parse_url((string) $url, PHP_URL_HOST));
+    if ($host !== '' && (str_ends_with($host, 'github.com') || str_ends_with($host, 'githubusercontent.com'))
+        && defined('CURL_IPRESOLVE_V4')) {
+        curl_setopt($handle, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
+    }
+}, 10, 3);
+function mycrms_safe_get(string $url, array $args) { return wp_remote_get($url, $args); }
 function mycrms_github_headers(string $accept = 'application/vnd.github+json'): array {
     $token = trim((string) (mycrms_settings()['github_token'] ?? ''));
     $headers = ['Accept'=>$accept,'X-GitHub-Api-Version'=>'2022-11-28','User-Agent'=>'MyCRM-Updater'];
@@ -4969,7 +4979,7 @@ function mycrms_github_release(): ?array {
         if (!preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', $repo)) { return null; }
         $cached = get_transient('mycrms_github_release');
         if (is_array($cached)) { return $cached; }
-        $response = wp_remote_get('https://api.github.com/repos/' . $repo . '/releases/latest', [
+        $response = mycrms_safe_get('https://api.github.com/repos/' . $repo . '/releases/latest', [
             'timeout'=>5,'redirection'=>2,'headers'=>mycrms_github_headers()]);
         if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
             $code = is_wp_error($response) ? 0 : wp_remote_retrieve_response_code($response);
@@ -4993,7 +5003,7 @@ function mycrms_github_release(): ?array {
         if (!$zip || empty($zip['url'])) { return null; }
         $sha256 = '';
         if ($checksum && !empty($checksum['url'])) {
-            $sum_response = wp_remote_get($checksum['url'], ['timeout'=>5,'redirection'=>2,
+            $sum_response = mycrms_safe_get($checksum['url'], ['timeout'=>5,'redirection'=>2,
                 'headers'=>mycrms_github_headers('application/octet-stream')]);
             if (!is_wp_error($sum_response) && wp_remote_retrieve_response_code($sum_response) === 200
                 && preg_match('/\b[a-f0-9]{64}\b/i', wp_remote_retrieve_body($sum_response), $m)) {

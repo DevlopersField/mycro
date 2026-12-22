@@ -478,3 +478,17 @@ body.sidebar-collapsed{--side-w:76px}
 .flow-inspector{margin-top:0}.flow-inspector h3{text-transform:capitalize;margin:0 0 10px}.flow-inspector h4{margin:14px 0 8px}
 .btn-danger{background:#d92d20;color:#fff;border-color:#d92d20}
 @media(max-width:700px){.flow-canvas{height:420px}}
+
+.flow-status{margin:12px 0 0;padding:10px 14px;border-radius:12px;font-size:14px;border:1px solid var(--border)}
+.flow-status.ok{background:#ecfdf3;border-color:#abefc6;color:#067647}
+.flow-status.has-issues{background:#fffaeb;border-color:#fedf89;color:#93370d}
+.flow-status ul{margin:6px 0 0;padding-left:18px}
+.flow-inspector .fld{display:flex;flex-direction:column;gap:6px}
+.flow-inspector textarea,.flow-inspector input,.flow-inspector select{width:100%}
+.flow-inspector .token-bar{display:flex;flex-wrap:wrap;gap:6px}
+.flow-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:14px 0 0}.flow-toolbar label{flex:1 1 300px;max-width:520px}.flow-toolbar select{height:44px!important;width:100%}.flow-toolbar .btn{height:44px}
+
+@media(max-width:768px){
+ .table-wrap td a,.kanban a,.list-row a:not(.btn),.card td a{display:inline-block;padding:12px 0;line-height:1.3}
+ .btn,.btn-small{min-height:40px}
+}
