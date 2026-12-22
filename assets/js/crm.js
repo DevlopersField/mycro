@@ -11,12 +11,29 @@
   function toast(message,type){window.mycrmToast(message,type);}
 
   document.querySelectorAll('form').forEach(function(form){
+    if(form.querySelector('input[name="action"][value="mycrms_save_settings"]')){
+      form.dataset.initial=Array.from(form.elements).map(function(el){
+        return (el.type==='checkbox'||el.type==='radio')?(el.checked?'1':'0'):el.value;}).join('\u0001');
+      var n0=document.getElementById('unsaved-note');if(n0)n0.hidden=true;
+    }
     form.addEventListener('submit',function(){
       var btn=form.querySelector('button[type="submit"],input[type="submit"]');
       if(btn&&!form.hasAttribute('data-no-loading')){btn.classList.add('is-loading');btn.disabled=true;}
     });
-    form.addEventListener('input',function(e){if(!e.isTrusted)return;form.dataset.dirty='1';
-      var note=document.getElementById('unsaved-note');if(note)note.hidden=false;});
+    form.addEventListener('input',function(e){if(!e.isTrusted)return;
+      var note=document.getElementById('unsaved-note');
+      var isSettings=!!form.querySelector('input[name="action"][value="mycrms_save_settings"]');
+      if(isSettings&&note){
+        if(form.dataset.initial===undefined){
+          form.dataset.initial=Array.from(form.elements).map(function(el){
+            return (el.type==='checkbox'||el.type==='radio')?(el.checked?'1':'0'):el.value;}).join('\u0001');
+        }
+        var now=Array.from(form.elements).map(function(el){
+          return (el.type==='checkbox'||el.type==='radio')?(el.checked?'1':'0'):el.value;}).join('\u0001');
+        var dirty=now!==form.dataset.initial;
+        if(dirty){form.dataset.dirty='1';}else{delete form.dataset.dirty;}
+        note.hidden=!dirty;
+      }else{form.dataset.dirty='1';}});
   });
   window.addEventListener('beforeunload',function(e){
     if(document.querySelector('form[data-dirty="1"]')){e.preventDefault();e.returnValue='';}
@@ -397,10 +414,27 @@
 document.addEventListener('submit',function(e){
  var f=e.target;if(!f.querySelector('[data-ajax-update]'))return;e.preventDefault();
  var btn=f.querySelector('button');btn.disabled=true;btn.textContent='Checking...';
- var c=new AbortController();setTimeout(function(){c.abort();},5000);
+ var status=document.getElementById('update-check-status');
+ if(status)status.textContent='Checking for updates...';
+ var c=new AbortController();var timer=setTimeout(function(){c.abort();},12000);
  fetch(f.action.replace('admin-post.php','admin-ajax.php'),{method:'POST',body:new FormData(f),signal:c.signal,credentials:'same-origin'})
- .then(function(r){return r.json();}).then(function(j){
+ .then(function(r){return r.text();}).then(function(t){
+   clearTimeout(timer);
+   var j=null;try{j=JSON.parse(t);}catch(err){}
    btn.disabled=false;btn.textContent='Check for Updates';
-   alert(j.success?(j.data.available?'Update available: v'+j.data.latest:'No newer release. Current v'+j.data.current):(j.data&&j.data.message||'Check failed safely.'));
- }).catch(function(){btn.disabled=false;btn.textContent='Check for Updates';alert('Update check timed out safely.');});
+   var msg;
+   if(!j){msg='Update check failed: server returned an unexpected response. Current version is unchanged.';}
+   else if(j.success){msg=(j.data&&j.data.message)||(j.data&&j.data.available?'Update available: v'+j.data.latest:'No newer release found.');}
+   else{msg=(j.data&&j.data.message)||'Update check failed safely. Try again.';}
+   if(status)status.textContent=msg;
+   if(window.mycrmToast)window.mycrmToast(msg,j&&j.success?'success':'error');else alert(msg);
+ }).catch(function(err){
+   clearTimeout(timer);
+   btn.disabled=false;btn.textContent='Check for Updates';
+   var msg=(err&&err.name==='AbortError')
+     ?'Update check timed out after 12 seconds. Check internet/GitHub access and try again.'
+     :'Update check failed (network error). Current version is unchanged.';
+   if(status)status.textContent=msg;
+   if(window.mycrmToast)window.mycrmToast(msg,'error');else alert(msg);
+ });
 });

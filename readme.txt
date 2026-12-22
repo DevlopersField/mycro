@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.7.6
+Stable tag: 1.7.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,16 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.7.7 =
+* Clean scrollbars, fixed sticky sidebar independent scroll, edge collapse arrow visible when closed.
+* P0: Follow-Ups list and tab badges now share one query (including the user filter), with a fallback query and schema repair for upgraded databases missing consent columns.
+* Update check: hard 5-second remote timeouts, visible inline error/status message, no silent hang.
+* Dashboard funnel: all stages in pipeline order with cumulative conversion (never a fake 100%); Reports funnel sorted by pipeline order.
+* Timeline: consecutive duplicate stage transitions collapsed; booked_at cleared when a lead leaves Booked; activation no longer forces stage/consent from old history.
+* WhatsApp consent: single source of truth (unknown/opted in/opted out) in Leads list, lead detail, Follow-Ups and Site Visits; CSV/webhook imports sync consent status.
+* Secrets (WhatsApp token/app secret/verify token, webhook key, GitHub token, Team initial password) are masked password fields.
+* Settings no longer shows "Unsaved changes" on load; visible aligned checkboxes; compact labelled Leads filters; Site Visits show project/property; Profile stray character removed; designation now matches role (Administrator = Owner).
 
 = 1.7.6 =
 * AJAX fail-safe update check, no heavy schema work on plugins.php, Throwable guards.

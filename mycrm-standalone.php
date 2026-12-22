@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.7.6
+ * Version: 1.7.7
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.7.6');
+define('MYCRMS_VERSION', '1.7.7');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -122,12 +122,17 @@ function mycrms_default_designation(string $role): string {
 }
 function mycrms_designation(int $uid = 0): string {
     $uid = $uid ?: get_current_user_id();
-    $value = sanitize_key((string) get_user_meta($uid, 'mycrm_designation', true));
-    if (isset(mycrms_designations()[$value])) { return $value; }
     $u = get_userdata($uid);
-    $role = $u ? (array) $u->roles : [];
-    foreach (mycrms_role_levels() as $r) { if (in_array($r[0], $role, true)) { return mycrms_default_designation($r[0]); } }
-    return 'sales_executive';
+    $roles = $u ? (array) $u->roles : [];
+    // Single source of truth: designation must be valid for the CRM role.
+    // A WordPress Administrator is the CRM Owner, never a Sales Executive.
+    $role = in_array('administrator', $roles, true) ? 'crm_owner' : '';
+    if ($role === '') {
+        foreach (mycrms_role_levels() as $r) { if (in_array($r[0], $roles, true)) { $role = $r[0]; break; } }
+    }
+    if ($role === '') { return 'sales_executive'; }
+    $value = sanitize_key((string) get_user_meta($uid, 'mycrm_designation', true));
+    return $value !== '' ? mycrms_sanitize_designation($role, $value) : mycrms_default_designation($role);
 }
 function mycrms_designation_label(int $uid = 0): string {
     return mycrms_designations()[mycrms_designation($uid)] ?? 'Sales Executive';
@@ -444,11 +449,11 @@ function mycrms_activate(): void {
     // Reliable backfill only: use recorded stage-change activity timestamps.
     $wpdb->query("UPDATE $leads l JOIN (SELECT lead_id, MIN(created_at) at FROM $act WHERE type='stage' AND title LIKE '%Booked / Won%' GROUP BY lead_id) a ON a.lead_id=l.id SET l.booked_at=a.at WHERE l.booked_at IS NULL AND l.stage='booked'");
     $wpdb->query("UPDATE $leads l JOIN (SELECT lead_id, MIN(created_at) at, MIN(user_id) uid FROM $act WHERE type='stage' AND title LIKE '%Site Visit Done%' GROUP BY lead_id) a ON a.lead_id=l.id SET l.site_visit_done_at=a.at, l.site_visit_done_by=a.uid WHERE l.site_visit_done_at IS NULL");
-    $wpdb->query("UPDATE $leads SET whatsapp_consent_status='unknown', whatsapp_opt_in=0 WHERE whatsapp_consent_status='opted_out' AND (whatsapp_consent_source='' OR whatsapp_consent_source IS NULL)");
     $wpdb->query("UPDATE $leads SET whatsapp_opt_in=1 WHERE whatsapp_consent_status='opted_in'");
     $wpdb->query("UPDATE $leads SET whatsapp_opt_in=0 WHERE whatsapp_consent_status<>'opted_in'");
-    $wpdb->query("UPDATE $leads l JOIN (SELECT lead_id, MAX(id) mid FROM $act WHERE type='stage' AND title LIKE '%Booked / Won%' GROUP BY lead_id) x ON x.lead_id=l.id JOIN $act a ON a.id=x.mid SET l.stage='booked', l.booked_at=COALESCE(l.booked_at,a.created_at) WHERE l.stage IN ('negotiation','site_visit_done','interested','follow_up')");
-    $wpdb->query("UPDATE $leads l JOIN (SELECT lead_id, MAX(id) mid FROM $act WHERE type='stage' AND title LIKE '%Site Visit Done%' GROUP BY lead_id) x ON x.lead_id=l.id JOIN $act a ON a.id=x.mid SET l.stage='site_visit_done', l.site_visit_done_at=COALESCE(l.site_visit_done_at,a.created_at), l.site_visit_done_by=a.user_id WHERE l.stage='site_visit_scheduled'");
+    // booked_at only counts while the lead is actually Booked; clear it when
+    // the stage has moved on so Dashboard/Targets KPIs reconcile with stage.
+    $wpdb->query("UPDATE $leads SET booked_at=NULL WHERE stage<>'booked' AND booked_at IS NOT NULL");
     $wpdb->query("UPDATE $leads SET booked_at=updated_at WHERE booked_at IS NULL AND stage='booked'");
     $wpdb->query("UPDATE $leads SET site_visit_done_at=updated_at, site_visit_done_by=assigned_to WHERE site_visit_done_at IS NULL AND stage='site_visit_done'");
     dbDelta("CREATE TABLE $workflows (
@@ -548,11 +553,14 @@ function mycrms_schema_self_check(): void {
 }
 function mycrms_schema_self_check_inner(): void {
     global $wpdb;
-    if (basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')) === 'plugins.php') { return; }
+    if (in_array(basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')), ['plugins.php','admin-ajax.php','admin-post.php'], true)) { return; }
     static $checked = false;
     if ($checked) { return; }
     $checked = true;
-    if (get_option('mycrms_version') === MYCRMS_VERSION) { return; }
+    // Do not trust the version option alone: an upgraded DB can be missing
+    // columns (e.g. whatsapp_consent_status), which silently broke list
+    // queries that select them while COUNT(*) badges still worked.
+    if (get_option('mycrms_version') === MYCRMS_VERSION && get_transient('mycrms_schema_ok')) { return; }
     if (get_transient('mycrms_schema_check_lock')) { return; }
     set_transient('mycrms_schema_check_lock', 1, 5 * MINUTE_IN_SECONDS);
     $required_tables = ['leads','activities','calls','followups','properties','projects','teams',
@@ -579,8 +587,17 @@ function mycrms_schema_self_check_inner(): void {
     if ($missing || get_option('mycrms_version') !== MYCRMS_VERSION) {
         mycrms_activate();
     }
+    if (!$missing) { set_transient('mycrms_schema_ok', 1, 12 * HOUR_IN_SECONDS); }
 }
 add_action('admin_init','mycrms_schema_self_check',5);
+add_action('init', function () {
+    // Repair a missing-column DB before rendering /crm/ pages too (throttled
+    // inside the check; no work once the schema is verified).
+    $uri = (string) ($_SERVER['REQUEST_URI'] ?? '');
+    if (str_contains($uri, '/crm/') || str_ends_with(rtrim($uri, '/'), '/crm')) {
+        mycrms_schema_self_check();
+    }
+}, 5);
 add_action('plugins_loaded', function () {
     load_plugin_textdomain('mycrm-standalone', false, dirname(plugin_basename(__FILE__)) . '/languages');
     // Additive upgrade path: existing data is preserved; dbDelta adds new columns/tables only.
@@ -1374,7 +1391,7 @@ function mycrms_page_profile(): void {
         . '<label>Email <span class="required">*</span><input type="email" name="email" required value="'
         . esc_attr($user->user_email) . '" aria-describedby="email-help"><small id="email-help" class="muted">'
         . 'Email changes require confirmation from the new address.</small></label>'
-        . '<label>Avatar Photo<input type="file" name="avatar" accept="image/*" data-image-preview><span class="upload-preview"></span>>'
+        . '<label>Avatar Photo<input type="file" name="avatar" accept="image/*" data-image-preview><span class="upload-preview"></span>'
         . '<small class="muted">PNG, JPG, or WebP, maximum 2 MB. Initials are shown if no photo is uploaded.</small></label></div>'
         . '<dl class="dl"><dt>Role</dt><dd>' . esc_html(mycrms_role_label()) . '</dd>'
         . '<dt>Designation</dt><dd>' . esc_html(mycrms_designation_label()) . '</dd>'
@@ -1596,15 +1613,25 @@ function mycrms_page_dashboard(): void {
     $counts = []; $total = 0;
     foreach ($rows as $r) { $counts[$r->stage] = (int) $r->c; $total += (int) $r->c; }
     if (!$total) { mycrms_empty_state('leads', 'No leads yet', 'Add your first lead to start building the funnel.', 'Add Lead', 'leads/new'); }
-    $previous = null;
+    // Counts are current-stage counts (same as Leads/Reports). Conversion
+    // uses cumulative "reached at least this stage" totals along the
+    // pipeline, so it is always 0-100 and never a fake 100% from a
+    // zero-count previous stage. Exit stages show no conversion.
+    $pipeline = ['new','assigned','attempted','connected','interested','follow_up',
+        'site_visit_scheduled','site_visit_done','negotiation','booked'];
+    $reached = []; $running = 0;
+    foreach (array_reverse($pipeline) as $key) { $running += $counts[$key] ?? 0; $reached[$key] = $running; }
     foreach (mycrms_stages() as $key => $label) {
         $c = $counts[$key] ?? 0; $pct = $total ? round($c * 100 / $total) : 0;
-        $conversion = $previous ? min(100, round($c * 100 / $previous)) : null;
+        $conversion = null;
+        $pos = array_search($key, $pipeline, true);
+        if ($pos !== false && $pos > 0 && ($reached[$pipeline[$pos - 1]] ?? 0) > 0) {
+            $conversion = min(100, round($reached[$key] * 100 / $reached[$pipeline[$pos - 1]]));
+        }
         echo '<div class="funnel-row"><span>' . esc_html($label) . '</span><div class="bar" role="progressbar" aria-label="'
             . esc_attr($label) . '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' . (int) $pct
             . '"><i style="width:' . (int) $pct . '%"></i></div><b>' . $c . ' (' . $pct . '%)'
             . ($conversion !== null ? '<small>' . (int) $conversion . '% conv.</small>' : '') . '</b></div>';
-        if (!in_array($key, ['rejected','junk','nurture'], true)) { $previous = max(1, $c); }
     }
     echo '</section><section class="card"><h2>Today\'s Follow-Ups & Site Visits</h2>';
     $sql = 'SELECT * FROM ' . mycrms_table('leads') . " WHERE $where AND (DATE(next_followup_at)=%s OR DATE(site_visit_at)=%s OR (next_followup_at < %s AND stage NOT IN ('booked','rejected','junk'))) ORDER BY COALESCE(next_followup_at, site_visit_at) ASC LIMIT 15";
@@ -1673,7 +1700,7 @@ function mycrms_page_leads(): void {
     echo '<label>Source'; mycrms_select('source', mycrms_sources(), $source, 'All Sources'); echo '</label>';
     if (mycrms_level() <= 3) {
         $opts = []; foreach (mycrms_assignable_users() as $u) { $opts[$u->ID] = $u->display_name; }
-        mycrms_select('assigned', $opts, (string) $assigned, 'All Users');
+        echo '<label>Assigned User'; mycrms_select('assigned', $opts, (string) $assigned, 'All Users'); echo '</label>';
     }
     echo '<label>City<input name="city" placeholder="City" value="' . esc_attr($city) . '"></label>';
     echo '<label>Tag<input name="tag" value="' . esc_attr($tag_filter) . '" placeholder="hot, investor"></label>'; echo '<label>Sort'; mycrms_select('sort', ['newest'=>'Newest first','oldest'=>'Oldest first','name'=>'Name A–Z','followup'=>'Next follow-up'], $sort); echo '</label>';
@@ -1707,7 +1734,7 @@ function mycrms_page_leads(): void {
         if (mycrms_can_edit_lead($lead)) {
             echo '<a class="btn btn-small" href="tel:' . esc_attr(preg_replace('/[^0-9+]/', '', $lead->phone)) . '">Call</a> ';
             if (mycrms_can_whatsapp($lead)) { echo '<a class="btn btn-small btn-wa" target="_blank" rel="noopener" href="' . esc_url(mycrms_whatsapp_link($lead)) . '">WhatsApp</a>'; }
-            else { echo '<span class="badge stage-rejected">Opted out</span>'; }
+            else { echo '<span class="badge stage-rejected">' . esc_html(mycrms_consent_label($lead)) . '</span>'; }
         } else { echo '<a class="btn btn-small btn-ghost" href="' . esc_url(mycrms_url('leads/' . $lead->id)) . '">View Status</a>'; }
         echo '</td></tr>';
     }
@@ -1779,7 +1806,7 @@ function mycrms_page_lead_detail($lead): void {
         echo mycrms_is_opted_out($lead) ? '<span class="btn btn-ghost" aria-disabled="true">Call disabled — opted out</span>' : '<a class="btn" href="tel:' . esc_attr(preg_replace('/[^0-9+]/', '', $lead->phone)) . '">Call</a>';
         if (mycrms_can_whatsapp($lead)) {
             echo '<a class="btn btn-wa" target="_blank" rel="noopener" href="' . esc_url(mycrms_whatsapp_link($lead, 'welcome')) . '">WhatsApp</a>';
-        } else { echo '<span class="badge stage-rejected">WhatsApp opted out</span>'; }
+        } else { echo '<span class="badge stage-rejected">WhatsApp: ' . esc_html(mycrms_consent_label($lead)) . '</span>'; }
         echo '<a class="btn btn-ghost" href="' . esc_url(mycrms_url('leads/' . $lead->id . '/edit')) . '">Edit</a>';
     } else { echo '<span class="badge">Read-only Channel Partner view</span>'; }
     echo '</div></div>';
@@ -1818,8 +1845,18 @@ function mycrms_page_lead_detail($lead): void {
         . ' ORDER BY id DESC LIMIT 60';
     $acts = $wpdb->get_results($wpdb->prepare($act_sql, $lead->id));
     if (!$acts) { echo '<p class="muted">No activity yet.</p>'; }
+    $deduped = [];
     foreach ($acts as $a) {
-        echo '<div class="timeline-item"><strong>' . esc_html($a->title) . '</strong>';
+        $last = end($deduped);
+        if ($last && $a->type === 'stage' && $last->type === 'stage'
+            && $last->title === $a->title && (string) $last->description === (string) $a->description) {
+            $last->repeat_count = ($last->repeat_count ?? 1) + 1; continue;
+        }
+        $a->repeat_count = 1; $deduped[] = $a;
+    }
+    foreach ($deduped as $a) {
+        echo '<div class="timeline-item"><strong>' . esc_html($a->title)
+            . (($a->repeat_count ?? 1) > 1 ? ' <span class="badge">x' . (int) $a->repeat_count . '</span>' : '') . '</strong>';
         if ($a->description) { echo '<p>' . nl2br(esc_html($a->description)) . '</p>'; }
         echo '<small class="muted">' . esc_html(mycrms_dt($a->created_at)) . ' · ' . esc_html(mycrms_user_name((int) $a->user_id)) . '</small></div>';
     }
@@ -1842,7 +1879,9 @@ function mycrms_page_lead_detail($lead): void {
     }
     echo '<h3>WhatsApp</h3>';
     if (!mycrms_can_whatsapp($lead)) {
-        echo '<p class="muted">This lead has opted out of WhatsApp messages.</p>';
+        echo '<p class="muted">' . (mycrms_is_opted_out($lead)
+            ? 'This lead has opted out of WhatsApp messages.'
+            : 'WhatsApp consent is unknown for this lead. Unknown is not consent; confirm opt-in before messaging.') . '</p>';
     } else {
         echo '<div class="wa-actions">';
         foreach (mycrms_whatsapp_templates() as $key => $tpl) {
@@ -2014,30 +2053,45 @@ function mycrms_page_followups(): void {
     if (!in_array($tab, ['today','overdue','upcoming','all'], true)) { $tab = 'today'; }
     [$where, $args] = mycrms_scope_where('l');
     $today = current_time('Y-m-d'); $now = current_time('mysql');
-    $cond = ''; $extra = [];
-    if ($tab === 'today') { $cond = 'f.due_at < %s'; $extra = [date('Y-m-d',strtotime($today . ' +1 day')) . ' 00:00:00']; }
-    elseif ($tab === 'overdue') { $cond = 'f.due_at < %s'; $extra = [$now]; }
-    elseif ($tab === 'upcoming') { $cond = 'f.due_at > %s'; $extra = [$now]; }
-    else { $cond = '1=1'; }
-    $sql = 'SELECT f.*, l.name lead_name, l.phone, l.whatsapp, l.whatsapp_opt_in, l.whatsapp_consent_status, l.stage FROM ' . mycrms_table('followups') . ' f JOIN '
-        . mycrms_table('leads') . " l ON l.id=f.lead_id WHERE $where AND f.status='pending' AND l.stage NOT IN ('booked','rejected','junk') AND $cond ORDER BY f.due_at ASC LIMIT 200";
-    $rows = $wpdb->get_results($wpdb->prepare($sql, array_merge($args, $extra)));
     $user_filter = (int) ($_GET['user_id'] ?? 0);
-    if ($user_filter > 0 && mycrms_level() <= 2) {
-        $sql = str_replace("f.status='pending'", "f.status='pending' AND f.user_id=%d", $sql);
-        $rows = $wpdb->get_results($wpdb->prepare($sql, array_merge($args, [$user_filter], $extra)));
+    // One shared base condition for the list AND every tab badge, so the
+    // counts can never disagree with the rows shown (incl. the user filter).
+    $base = $where . " AND f.status='pending' AND l.stage NOT IN ('booked','rejected','junk')";
+    $base_args = $args;
+    if ($user_filter > 0 && mycrms_level() <= 2) { $base .= ' AND f.user_id=%d'; $base_args[] = $user_filter; }
+    $tab_conds = [
+        'today'=>['f.due_at < %s', [date('Y-m-d', strtotime($today . ' +1 day')) . ' 00:00:00']],
+        'overdue'=>['f.due_at < %s', [$now]],
+        'upcoming'=>['f.due_at > %s', [$now]],
+        'all'=>['1=1', []],
+    ];
+    [$cond, $extra] = $tab_conds[$tab];
+    $from = ' FROM ' . mycrms_table('followups') . ' f JOIN ' . mycrms_table('leads')
+        . ' l ON l.id=f.lead_id WHERE ' . $base . ' AND ' . $cond;
+    $list_args = array_merge($base_args, $extra);
+    $sql = 'SELECT f.*, l.name lead_name, l.phone, l.whatsapp, l.whatsapp_opt_in, l.whatsapp_consent_status, l.stage'
+        . $from . ' ORDER BY f.due_at ASC LIMIT 200';
+    $rows = $wpdb->get_results($list_args ? $wpdb->prepare($sql, $list_args) : $sql);
+    if ($rows === null || $wpdb->last_error !== '') {
+        // Upgraded DB may lack whatsapp_consent_status; retry without it
+        // instead of showing an empty list under non-zero badges.
+        error_log('MyCRM follow-ups query failed, retrying: ' . $wpdb->last_error);
+        $sql = 'SELECT f.*, l.name lead_name, l.phone, l.whatsapp, l.stage'
+            . $from . ' ORDER BY f.due_at ASC LIMIT 200';
+        $rows = $wpdb->get_results($list_args ? $wpdb->prepare($sql, $list_args) : $sql) ?: [];
+        foreach ($rows as $r) { $r->whatsapp_opt_in = 0; $r->whatsapp_consent_status = 'unknown'; }
     }
     $tab_counts = [];
-    foreach (['today'=>"f.due_at<'" . esc_sql(date('Y-m-d',strtotime($today . ' +1 day')) . ' 00:00:00') . "'", 'overdue'=>"f.due_at<'" . esc_sql($now) . "'",
-        'upcoming'=>"f.due_at>'" . esc_sql($now) . "'", 'all'=>'1=1'] as $k => $c) {
-        [$cw, $ca] = mycrms_scope_where('l');
+    foreach ($tab_conds as $k => [$c, $c_extra]) {
         $csql = 'SELECT COUNT(*) FROM ' . mycrms_table('followups') . ' f JOIN ' . mycrms_table('leads')
-            . " l ON l.id=f.lead_id WHERE $cw AND f.status='pending' AND l.stage NOT IN ('booked','rejected','junk') AND $c";
-        $tab_counts[$k] = (int) $wpdb->get_var($ca ? $wpdb->prepare($csql, $ca) : $csql);
+            . ' l ON l.id=f.lead_id WHERE ' . $base . ' AND ' . $c;
+        $c_args = array_merge($base_args, $c_extra);
+        $tab_counts[$k] = (int) $wpdb->get_var($c_args ? $wpdb->prepare($csql, $c_args) : $csql);
     }
     echo '<h1>Follow-Ups</h1><div class="tabs">';
     foreach (['today'=>'Today & Overdue','overdue'=>'Overdue','upcoming'=>'Upcoming','all'=>'All Pending'] as $k => $label) {
-        echo '<a class="' . ($tab === $k ? 'active' : '') . '" href="' . esc_url(mycrms_url('follow-ups', ['tab'=>$k])) . '">'
+        $tab_args = ['tab'=>$k]; if ($user_filter > 0) { $tab_args['user_id'] = $user_filter; }
+        echo '<a class="' . ($tab === $k ? 'active' : '') . '" href="' . esc_url(mycrms_url('follow-ups', $tab_args)) . '">'
             . esc_html($label) . ' (' . (int) $tab_counts[$k] . ')</a>';
     }
     echo '</div>';
@@ -2045,7 +2099,7 @@ function mycrms_page_followups(): void {
         echo '<form class="filters card" method="get" action="' . esc_url(mycrms_url('follow-ups')) . '">';
         echo '<input type="hidden" name="tab" value="' . esc_attr($tab) . '">';
         $opts = []; foreach (mycrms_assignable_users() as $u) { $opts[$u->ID] = $u->display_name . ' (' . mycrms_designation_label($u->ID) . ')'; }
-        mycrms_select('user_id', $opts, (string) $user_filter, 'All Users');
+        echo '<label>Assigned User'; mycrms_select('user_id', $opts, (string) $user_filter, 'All Users'); echo '</label>';
         echo '<button class="btn" type="submit">Filter</button></form>';
     }
     echo '<div class="card">';
@@ -2058,6 +2112,8 @@ function mycrms_page_followups(): void {
         if (mycrms_can_whatsapp($r)) {
             $fake_lead = (object) ['id'=>$r->lead_id,'name'=>$r->lead_name,'phone'=>$r->phone,'whatsapp'=>$r->whatsapp];
             echo '<a class="btn btn-small btn-wa" target="_blank" rel="noopener" href="' . esc_url(mycrms_whatsapp_link($fake_lead, 'follow_up')) . '">WhatsApp</a>';
+        } else {
+            echo '<span class="badge stage-rejected">WhatsApp: ' . esc_html(mycrms_consent_label($r)) . '</span>';
         }
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" class="inline-form">';
         echo '<input type="hidden" name="action" value="mycrms_complete_followup"><input type="hidden" name="followup_id" value="' . (int) $r->id . '">';
@@ -2070,13 +2126,14 @@ function mycrms_page_site_visits(): void {
     global $wpdb;
     $tab = mycrms_request_key($_GET, 'tab', 'today');
     if (!in_array($tab, ['today','overdue','upcoming','all'], true)) { $tab = 'today'; }
-    [$where, $args] = mycrms_scope_where();
+    [$where, $args] = mycrms_scope_where('l');
     $today = current_time('Y-m-d'); $now = current_time('mysql'); $extra = [];
-    if ($tab === 'today') { $cond = 'DATE(site_visit_at)=%s'; $extra = [$today]; }
-    elseif ($tab === 'overdue') { $cond = 'site_visit_at < %s'; $extra = [$now]; }
-    elseif ($tab === 'upcoming') { $cond = 'site_visit_at > %s'; $extra = [$now]; }
+    if ($tab === 'today') { $cond = 'DATE(l.site_visit_at)=%s'; $extra = [$today]; }
+    elseif ($tab === 'overdue') { $cond = 'l.site_visit_at < %s'; $extra = [$now]; }
+    elseif ($tab === 'upcoming') { $cond = 'l.site_visit_at > %s'; $extra = [$now]; }
     else { $cond = '1=1'; }
-    $sql = 'SELECT * FROM ' . mycrms_table('leads') . " WHERE $where AND site_visit_at IS NOT NULL AND stage='site_visit_scheduled' AND $cond ORDER BY site_visit_at ASC LIMIT 200";
+    $sql = 'SELECT l.*, p.name project_name FROM ' . mycrms_table('leads') . ' l LEFT JOIN '
+        . mycrms_table('projects') . " p ON p.id=l.project_id WHERE $where AND l.site_visit_at IS NOT NULL AND l.stage='site_visit_scheduled' AND $cond ORDER BY l.site_visit_at ASC LIMIT 200";
     $rows = $wpdb->get_results($wpdb->prepare($sql, array_merge($args, $extra)));
     echo '<div class="page-head"><div><h1>Site Visits</h1><p class="subtitle">Scheduled visits that need confirmation or completion.</p></div>'
         . '<a class="btn" href="' . esc_url(mycrms_url('leads')) . '">Schedule Visit</a></div><div class="tabs">';
@@ -2087,11 +2144,17 @@ function mycrms_page_site_visits(): void {
     if (!$rows) { mycrms_empty_state('calendar', 'No site visits here', 'Schedule a visit from a lead to see it here.', 'View Leads', 'leads'); }
     foreach ($rows as $lead) {
         echo '<div class="list-row"><div><a href="' . esc_url(mycrms_url('leads/' . $lead->id)) . '"><strong>' . esc_html($lead->name) . '</strong></a>';
-        echo '<small class="muted">' . esc_html(mycrms_dt($lead->site_visit_at)) . ' · ' . esc_html($lead->project_interest ?: $lead->preferred_location) . ' · ' . esc_html(mycrms_user_name((int) $lead->assigned_to)) . '</small></div>';
+        $property = trim(($lead->bhk ? $lead->bhk . ' BHK ' : '') . ucfirst((string) $lead->property_type));
+        $project = $lead->project_name ?: $lead->project_interest ?: $lead->product_interest;
+        echo '<small class="muted">' . esc_html(mycrms_dt($lead->site_visit_at))
+            . ($project ? ' · Project: ' . esc_html($project) : '')
+            . ($property ? ' · Property: ' . esc_html($property) : '')
+            . ($lead->preferred_location ? ' · ' . esc_html($lead->preferred_location) : '')
+            . ' · ' . esc_html(mycrms_user_name((int) $lead->assigned_to)) . '</small></div>';
         echo '<div class="row-actions"><a class="btn btn-small" href="tel:' . esc_attr(preg_replace('/[^0-9+]/', '', $lead->phone)) . '">Call</a>';
         if (mycrms_can_whatsapp($lead)) {
             echo '<a class="btn btn-small btn-wa" target="_blank" rel="noopener" href="' . esc_url(mycrms_whatsapp_link($lead, 'site_visit')) . '">WhatsApp</a>';
-        } else { echo '<span class="badge stage-rejected">WhatsApp opted out</span>'; }
+        } else { echo '<span class="badge stage-rejected">WhatsApp: ' . esc_html(mycrms_consent_label($lead)) . '</span>'; }
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" class="inline-form">';
         echo '<input type="hidden" name="action" value="mycrms_visit_done"><input type="hidden" name="lead_id" value="' . (int) $lead->id . '">';
         wp_nonce_field('mycrms_visit_done');
@@ -2451,8 +2514,7 @@ function mycrms_page_reports(): void {
         . '<section class="card"><h2>Source Mix</h2>'
         . ($source_chart ? mycrms_donut_chart($source_chart,'Source mix') : '<p class="muted">No data.</p>')
         . '</section></div><div class="grid-2">';
-    $rows = []; foreach ($q("SELECT stage k, COUNT(*) c FROM $leads WHERE $where_sql GROUP BY stage ORDER BY c DESC") as $r) { $rows[] = [mycrms_stages()[$r->k] ?? $r->k, $r->c]; }
-    mycrms_report_card('Funnel (Stage-wise)', $rows);
+    mycrms_report_card('Funnel (Stage-wise)', $stage_rows);
     $rows = []; foreach ($q("SELECT rejection_reason k, COUNT(*) c FROM $leads WHERE $where_sql AND stage='rejected' AND rejection_reason<>'' GROUP BY rejection_reason ORDER BY c DESC") as $r) { $rows[] = [mycrms_rejection_reasons()[$r->k] ?? $r->k, $r->c]; }
     mycrms_report_card('Rejection Reasons', $rows);
     $rows = []; foreach ($q("SELECT source k, COUNT(*) c FROM $leads WHERE $where_sql GROUP BY source ORDER BY c DESC") as $r) { $rows[] = [mycrms_sources()[$r->k] ?? $r->k, $r->c]; }
@@ -2516,7 +2578,7 @@ function mycrms_page_team(): void {
     echo '<label>Role Level'; mycrms_select('role', $role_opts, 'crm_sales'); echo '</label>';
     echo '<label>Team'; mycrms_select('team_id', $team_opts, '', 'No Team'); echo '</label>';
     echo '<label>Designation'; mycrms_select('designation', mycrms_designations(), mycrms_default_designation('crm_sales')); echo '</label>';
-    echo '<label>Password (leave blank to auto-generate and email)<input type="password" name="password" autocomplete="new-password"></label>';
+    echo '<label>Initial Password (leave blank to auto-generate and email)<input type="password" name="password" autocomplete="new-password"></label>';
     echo '<button class="btn btn-block" type="submit">Add User</button></form>';
     echo '<hr><h3>Create Team</h3><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
     echo '<input type="hidden" name="action" value="mycrms_add_team">'; wp_nonce_field('mycrms_add_team');
@@ -2590,7 +2652,8 @@ function mycrms_page_settings(): void {
         . '</p></div><div class="row-actions"><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">'
         . '<input type="hidden" name="action" value="mycrms_check_updates" data-ajax-update="1">';
     wp_nonce_field('mycrms_check_updates');
-    echo '<button class="btn btn-ghost" type="submit">Check for Updates</button></form>';
+    echo '<button class="btn btn-ghost" type="submit">Check for Updates</button></form>'
+        . '<span id="update-check-status" class="muted" role="status" aria-live="polite"></span>';
     if ($available_update && version_compare($available_update['version'], MYCRMS_VERSION, '>')) {
         $plugin_file = plugin_basename(MYCRMS_PATH . 'mycrm-standalone.php');
         echo '<a class="btn" href="' . esc_url(wp_nonce_url(admin_url('update.php?action=upgrade-plugin&plugin=' . urlencode($plugin_file)), 'upgrade-plugin_' . $plugin_file)) . '">Update Now</a>';
@@ -2612,11 +2675,11 @@ function mycrms_page_settings(): void {
     echo '</p><h3>Mode A — Click-to-Chat (active now)</h3>';
     echo '<p class="muted">Buttons open WhatsApp with a prefilled message. Placeholders: {name}, {property}, {business_number}.</p></div>';
     echo '<label data-setting-tab="whatsapp">Business WhatsApp Number<input name="whatsapp_business_number" inputmode="tel" value="' . esc_attr($s['whatsapp_business_number']) . '" placeholder="+91 98765 43210"></label>';
-    echo '<label data-setting-tab="whatsapp">Default Template<textarea name="whatsapp_template" rows="2" data-template-preview="preview-whatsapp_template">' . esc_textarea($s['whatsapp_template']) . '</textarea><span class=\"template-meta\" id=\"preview-whatsapp_template\"></span></label>';
-    echo '<label data-setting-tab="whatsapp">Welcome Template<textarea name="whatsapp_welcome_template" rows="2" data-template-preview="preview-whatsapp_welcome_template">' . esc_textarea($s['whatsapp_welcome_template']) . '</textarea><span class=\"template-meta\" id=\"preview-whatsapp_welcome_template\"></span></label>';
-    echo '<label data-setting-tab="whatsapp">Follow-up Template<textarea name="whatsapp_followup_template" rows="2" data-template-preview="preview-whatsapp_followup_template">' . esc_textarea($s['whatsapp_followup_template']) . '</textarea><span class=\"template-meta\" id=\"preview-whatsapp_followup_template\"></span></label>';
-    echo '<label data-setting-tab="whatsapp">Site Visit Template<textarea name="whatsapp_site_visit_template" rows="2" data-template-preview="preview-whatsapp_site_visit_template">' . esc_textarea($s['whatsapp_site_visit_template']) . '</textarea><span class=\"template-meta\" id=\"preview-whatsapp_site_visit_template\"></span></label>';
-    echo '<label data-setting-tab="whatsapp">Property Share Template<textarea name="whatsapp_property_template" rows="2" data-template-preview="preview-whatsapp_property_template">' . esc_textarea($s['whatsapp_property_template']) . '</textarea><span class=\"template-meta\" id=\"preview-whatsapp_property_template\"></span></label>';
+    echo '<label data-setting-tab="whatsapp">Default Template<textarea name="whatsapp_template" rows="2" data-template-preview="preview-whatsapp_template">' . esc_textarea($s['whatsapp_template']) . '</textarea><span class="template-meta" id="preview-whatsapp_template"></span></label>';
+    echo '<label data-setting-tab="whatsapp">Welcome Template<textarea name="whatsapp_welcome_template" rows="2" data-template-preview="preview-whatsapp_welcome_template">' . esc_textarea($s['whatsapp_welcome_template']) . '</textarea><span class="template-meta" id="preview-whatsapp_welcome_template"></span></label>';
+    echo '<label data-setting-tab="whatsapp">Follow-up Template<textarea name="whatsapp_followup_template" rows="2" data-template-preview="preview-whatsapp_followup_template">' . esc_textarea($s['whatsapp_followup_template']) . '</textarea><span class="template-meta" id="preview-whatsapp_followup_template"></span></label>';
+    echo '<label data-setting-tab="whatsapp">Site Visit Template<textarea name="whatsapp_site_visit_template" rows="2" data-template-preview="preview-whatsapp_site_visit_template">' . esc_textarea($s['whatsapp_site_visit_template']) . '</textarea><span class="template-meta" id="preview-whatsapp_site_visit_template"></span></label>';
+    echo '<label data-setting-tab="whatsapp">Property Share Template<textarea name="whatsapp_property_template" rows="2" data-template-preview="preview-whatsapp_property_template">' . esc_textarea($s['whatsapp_property_template']) . '</textarea><span class="template-meta" id="preview-whatsapp_property_template"></span></label>';
 
     echo '<div class="full settings-section" data-setting-tab="whatsapp"><h3>Mode B — WhatsApp Business API (optional connection)</h3>';
     echo '<p class="muted">To go live you need a Meta developer app, a WhatsApp Business Account, a dedicated phone number registered to the Cloud API, a permanent access token, and an approved message template. Business verification may be required by Meta. Saving credentials does not send any message.</p>';
@@ -2624,10 +2687,10 @@ function mycrms_page_settings(): void {
     echo '<label data-setting-tab="whatsapp">Phone Number ID<input name="whatsapp_phone_number_id" inputmode="numeric" value="' . esc_attr($s['whatsapp_phone_number_id']) . '" autocomplete="off"></label>';
     echo '<label data-setting-tab="whatsapp">WhatsApp Business Account ID<input name="whatsapp_business_account_id" inputmode="numeric" value="' . esc_attr($s['whatsapp_business_account_id']) . '" autocomplete="off"></label>';
     $token_saved = mycrms_whatsapp_token() !== '';
-    echo '<label data-setting-tab="whatsapp">Access Token<input type="password" name="whatsapp_access_token" value="" placeholder="' . esc_attr($token_saved ? 'Saved — leave blank to keep' : 'Paste token') . '" autocomplete="new-password"></label>';
+    echo '<label data-setting-tab="whatsapp">Access Token<input type="password" name="whatsapp_access_token" value="" placeholder="' . esc_attr($token_saved ? 'Saved — leave blank to keep' : 'Paste token') . '" autocomplete="off"></label>';
     $secret_saved = mycrms_whatsapp_app_secret() !== '';
-    echo '<label data-setting-tab="whatsapp">App Secret<input type="password" name="whatsapp_app_secret" value="" placeholder="' . esc_attr($secret_saved ? 'Saved — leave blank to keep' : 'Paste app secret') . '" autocomplete="new-password"></label>';
-    echo '<label data-setting-tab="whatsapp">Webhook Verify Token<input type="password" name="whatsapp_verify_token" value="" placeholder="' . esc_attr(mycrms_whatsapp_verify_token() ? 'Saved — leave blank to keep' : 'Create a verify token') . '" autocomplete="new-password"></label>';
+    echo '<label data-setting-tab="whatsapp">App Secret<input type="password" name="whatsapp_app_secret" value="" placeholder="' . esc_attr($secret_saved ? 'Saved — leave blank to keep' : 'Paste app secret') . '" autocomplete="off"></label>';
+    echo '<label data-setting-tab="whatsapp">Webhook Verify Token<input type="password" name="whatsapp_verify_token" value="" placeholder="' . esc_attr(mycrms_whatsapp_verify_token() ? 'Saved — leave blank to keep' : 'Create a verify token') . '" autocomplete="off"></label>';
     echo '<label data-setting-tab="whatsapp">Approved Template Name<input name="whatsapp_template_name" value="' . esc_attr($s['whatsapp_template_name']) . '"></label>';
     echo '<label data-setting-tab="whatsapp">Template Language<input name="whatsapp_template_language" value="' . esc_attr($s['whatsapp_template_language']) . '" placeholder="en_US"></label>';
     echo '<label class="check" data-setting-tab="whatsapp"><input type="checkbox" name="clear_whatsapp_secrets" value="1"> Clear saved WhatsApp token and app secret</label>';
@@ -2645,7 +2708,7 @@ function mycrms_page_settings(): void {
     echo '<div class="full" data-setting-tab="advanced"><h2>Private One-Click Updates</h2>'
         . '<p class="muted">Optional. Configure an HTTPS release manifest and RSA public key. Updates appear in WordPress Plugins only when the manifest signature and ZIP SHA-256 verify. Keep the previous ZIP and a site backup for rollback.</p>'
         . '<label>GitHub Repository<input name="github_repo" value="' . esc_attr($s['github_repo'] ?? 'DevlopersField/mycro') . '"></label>'
-        . '<label>GitHub Token (private repo)<input type="password" name="github_token" value="" placeholder="' . esc_attr(!empty($s['github_token']) ? 'Saved — leave blank to keep' : 'Fine-grained token, Contents read-only') . '" autocomplete="new-password"></label>'
+        . '<label>GitHub Token (private repo)<input type="password" name="github_token" value="" placeholder="' . esc_attr(!empty($s['github_token']) ? 'Saved — leave blank to keep' : 'Fine-grained token, Contents read-only') . '" autocomplete="off"></label>'
         . '<label class="check"><input type="checkbox" name="clear_github_token" value="1"> Clear saved GitHub token</label>'
         . '<label>Release Manifest URL<input type="url" name="update_manifest_url" placeholder="https://example.com/mycrm/manifest.json" value="' . esc_attr($s['update_manifest_url'] ?? '') . '"></label>'
         . '<label>Update Public Key<textarea name="update_public_key" rows="5" placeholder="-----BEGIN PUBLIC KEY-----">' . esc_textarea($s['update_public_key'] ?? '') . '</textarea></label>'
@@ -2765,6 +2828,7 @@ add_action('admin_post_mycrms_save_lead', function () {
         'updated_at'=>mycrms_now(),
     ];
     if ($stage === 'booked' && (!$existing || $existing->stage !== 'booked')) { $data['booked_at'] = mycrms_now(); }
+    if ($stage !== 'booked' && $existing && $existing->stage === 'booked') { $data['booked_at'] = null; }
     if ($stage === 'site_visit_done' && (!$existing || $existing->stage !== 'site_visit_done')) {
         $data['site_visit_done_at'] = mycrms_now(); $data['site_visit_done_by'] = get_current_user_id();
     }
@@ -2831,6 +2895,7 @@ function mycrms_apply_stage($lead, string $stage, string $reason, ?string $follo
         'next_followup_at'=>$followup,'site_visit_at'=>$visit,'updated_at'=>mycrms_now()];
     if ($deal >= 0 && !mycrms_is_caller()) { $data['deal_value'] = max(0, $deal); }
     if ($stage === 'booked' && $lead->stage !== 'booked') { $data['booked_at'] = mycrms_now(); }
+    if ($stage !== 'booked' && $lead->stage === 'booked') { $data['booked_at'] = null; }
     if ($stage === 'site_visit_done' && $lead->stage !== 'site_visit_done') {
         $data['site_visit_done_at'] = mycrms_now(); $data['site_visit_done_by'] = get_current_user_id();
     }
@@ -3138,7 +3203,11 @@ add_action('admin_post_mycrms_import_leads', function () {
             'source'=>$source,'product_interest'=>sanitize_text_field($r['product_interest'] ?? ''),
             'stage'=>$assign_to ? 'assigned' : 'new','assigned_to'=>$assign_to,
             'team_id'=>$assign_to ? mycrms_team_id($assign_to) : 0,
-            'whatsapp_opt_in'=>isset($r['whatsapp_opt_in']) ? (in_array(strtolower($r['whatsapp_opt_in']), ['1','yes','true'], true) ? 1 : 0) : 1,
+            'whatsapp_opt_in'=>isset($r['whatsapp_opt_in']) && in_array(strtolower(trim($r['whatsapp_opt_in'])), ['1','yes','true'], true) ? 1 : 0,
+            'whatsapp_consent_status'=>!isset($r['whatsapp_opt_in']) || trim($r['whatsapp_opt_in']) === '' ? 'unknown'
+                : (in_array(strtolower(trim($r['whatsapp_opt_in'])), ['1','yes','true'], true) ? 'opted_in' : 'opted_out'),
+            'whatsapp_consent_source'=>isset($r['whatsapp_opt_in']) && trim($r['whatsapp_opt_in']) !== '' ? 'csv_import' : '',
+            'whatsapp_consent_at'=>isset($r['whatsapp_opt_in']) && trim($r['whatsapp_opt_in']) !== '' ? mycrms_now() : null,
             'created_by'=>get_current_user_id(),'created_at'=>mycrms_now(),'updated_at'=>mycrms_now(),
             'last_activity_at'=>mycrms_now()]);
         mycrms_log_activity((int) $wpdb->insert_id, 'create', 'Lead imported via CSV');
@@ -3528,7 +3597,7 @@ add_action('admin_post_mycrms_whatsapp_click', function () {
         wp_die('Security check failed.');
     }
     if (!mycrms_can_whatsapp($lead)) {
-        mycrms_notice_redirect('leads/' . $lead->id, 'This lead has opted out of WhatsApp messages.', true);
+        mycrms_notice_redirect('leads/' . $lead->id, mycrms_is_opted_out($lead) ? 'This lead has opted out of WhatsApp messages.' : 'WhatsApp consent is unknown for this lead. Confirm opt-in first.', true);
     }
     $type = mycrms_request_key($_GET, 'template', 'welcome');
     if (!isset(mycrms_whatsapp_templates()[$type])) { $type = 'welcome'; }
@@ -3590,7 +3659,7 @@ add_action('admin_post_mycrms_whatsapp_api_send', function () {
         mycrms_notice_redirect('leads/' . $lead->id, 'Confirm WhatsApp consent before sending.', true);
     }
     if (!mycrms_can_whatsapp($lead)) {
-        mycrms_notice_redirect('leads/' . $lead->id, 'This lead has opted out of WhatsApp messages.', true);
+        mycrms_notice_redirect('leads/' . $lead->id, mycrms_is_opted_out($lead) ? 'This lead has opted out of WhatsApp messages.' : 'WhatsApp consent is unknown for this lead. Confirm opt-in first.', true);
     }
     if (!mycrms_whatsapp_connected()) {
         mycrms_notice_redirect('leads/' . $lead->id, 'WhatsApp Business API is not connected. Click-to-Chat remains active.', true);
@@ -4425,7 +4494,7 @@ function mycrms_execute_action(string $type, array $config, $lead, $workflow, $r
             }
             return $sent ? 'Email sent.' : 'Email send failed.';
         case 'send_whatsapp_template':
-            if (!mycrms_can_whatsapp($lead)) { return 'Skipped: WhatsApp opted out.'; }
+            if (!mycrms_can_whatsapp($lead)) { return 'Skipped: WhatsApp consent is ' . mycrms_consent_status($lead) . '.'; }
             if (mycrms_whatsapp_connected()) {
                 $result = mycrms_whatsapp_send_template($lead);
                 if ($category === 'marketing') {
@@ -4589,12 +4658,15 @@ add_action('rest_api_init', function () {
                 }
             }
             $opt_raw = $req->get_param('whatsapp_opt_in');
-            $opt_in = $opt_raw === null ? 1 : (filter_var($opt_raw, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ? 1 : 0);
+            $opt_in = $opt_raw === null ? 0 : (filter_var($opt_raw, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ? 1 : 0);
+            $consent_status = $opt_raw === null ? 'unknown' : ($opt_in ? 'opted_in' : 'opted_out');
             $wpdb->insert(mycrms_table('leads'), ['name'=>$name,'phone'=>$phone,'whatsapp'=>$phone,
                 'email'=>$email,'city'=>substr($scalar('city'), 0, 120),
                 'source'=>$source,'campaign'=>substr($scalar('campaign'), 0, 190),
                 'product_interest'=>substr($scalar('product_interest'), 0, 190),
-                'whatsapp_opt_in'=>$opt_in,
+                'whatsapp_opt_in'=>$opt_in,'whatsapp_consent_status'=>$consent_status,
+                'whatsapp_consent_source'=>$opt_raw === null ? '' : 'lead_webhook',
+                'whatsapp_consent_at'=>$opt_raw === null ? null : mycrms_now(),
                 'stage'=>$assigned ? 'assigned' : 'new','assigned_to'=>$assigned,
                 'team_id'=>$assigned ? mycrms_team_id($assigned) : 0,
                 'created_at'=>mycrms_now(),'updated_at'=>mycrms_now(),'last_activity_at'=>mycrms_now()]);
@@ -4639,7 +4711,7 @@ add_action('rest_api_init', function () {
                         if (!$lead) { continue; }
                         $text = sanitize_textarea_field((string) ($message['text']['body'] ?? ''));
                         if (in_array(strtolower(trim($text)), ['stop','unsubscribe','opt out','opt-out'], true)) {
-                            $wpdb->update(mycrms_table('leads'), ['whatsapp_opt_in'=>0,'whatsapp_consent_status'=>'opted_out','updated_at'=>mycrms_now()], ['id'=>$lead->id]);
+                            $wpdb->update(mycrms_table('leads'), ['whatsapp_opt_in'=>0,'whatsapp_consent_status'=>'opted_out','whatsapp_consent_source'=>'whatsapp_stop','whatsapp_consent_at'=>mycrms_now(),'updated_at'=>mycrms_now()], ['id'=>$lead->id]);
                             mycrms_log_activity((int) $lead->id, 'whatsapp', 'WhatsApp opt-out received', $text);
                         } else {
                             mycrms_log_activity((int) $lead->id, 'whatsapp', 'WhatsApp message received', substr($text, 0, 1000));
@@ -4802,11 +4874,15 @@ function mycrms_update_manifest(): ?array {
         if ($url === '' || $public_key === '' || !str_starts_with($url, 'https://')) { return null; }
         $cached = get_transient('mycrms_update_manifest');
         if (is_array($cached)) { return $cached; }
-        $response = wp_remote_get($url, ['timeout'=>3,'redirection'=>2,
+        $response = wp_remote_get($url, ['timeout'=>5,'redirection'=>2,
             'headers'=>['Accept'=>'application/json']]);
-        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) { return null; }
+        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
+            $GLOBALS['mycrms_update_error'] = 'Could not reach the update manifest'
+                . (is_wp_error($response) ? ' (' . $response->get_error_message() . ')' : ' (HTTP ' . wp_remote_retrieve_response_code($response) . ')') . '.';
+            return null;
+        }
         $data = json_decode(wp_remote_retrieve_body($response), true);
-        if (!is_array($data)) { return null; }
+        if (!is_array($data)) { $GLOBALS['mycrms_update_error'] = 'Update manifest returned invalid data.'; return null; }
         $version = sanitize_text_field((string) ($data['version'] ?? ''));
         $download = esc_url_raw((string) ($data['download_url'] ?? ''));
         $sha256 = strtolower(sanitize_text_field((string) ($data['sha256'] ?? '')));
@@ -4894,8 +4970,16 @@ function mycrms_github_release(): ?array {
         $cached = get_transient('mycrms_github_release');
         if (is_array($cached)) { return $cached; }
         $response = wp_remote_get('https://api.github.com/repos/' . $repo . '/releases/latest', [
-            'timeout'=>3,'headers'=>mycrms_github_headers()]);
-        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) { set_transient('mycrms_github_release', ['version'=>'0.0.0'], 30 * MINUTE_IN_SECONDS); return null; }
+            'timeout'=>5,'redirection'=>2,'headers'=>mycrms_github_headers()]);
+        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
+            $code = is_wp_error($response) ? 0 : wp_remote_retrieve_response_code($response);
+            $GLOBALS['mycrms_update_error'] = 'Could not check GitHub for updates'
+                . (is_wp_error($response) ? ' (' . $response->get_error_message() . ')'
+                    : ' (HTTP ' . $code . ($code === 404 ? ' - no release found or token cannot access the private repo' : '') . ')')
+                . '. Current version v' . MYCRMS_VERSION . ' is unchanged.';
+            set_transient('mycrms_github_release', ['version'=>'0.0.0'], 5 * MINUTE_IN_SECONDS);
+            return null;
+        }
         $data = json_decode(wp_remote_retrieve_body($response), true);
         if (!is_array($data) || !empty($data['draft']) || !empty($data['prerelease'])) { return null; }
         $version = ltrim(sanitize_text_field((string) ($data['tag_name'] ?? '')), 'vV');
@@ -4909,7 +4993,7 @@ function mycrms_github_release(): ?array {
         if (!$zip || empty($zip['url'])) { return null; }
         $sha256 = '';
         if ($checksum && !empty($checksum['url'])) {
-            $sum_response = wp_remote_get($checksum['url'], ['timeout'=>3,
+            $sum_response = wp_remote_get($checksum['url'], ['timeout'=>5,'redirection'=>2,
                 'headers'=>mycrms_github_headers('application/octet-stream')]);
             if (!is_wp_error($sum_response) && wp_remote_retrieve_response_code($sum_response) === 200
                 && preg_match('/\b[a-f0-9]{64}\b/i', wp_remote_retrieve_body($sum_response), $m)) {
@@ -4929,18 +5013,30 @@ function mycrms_github_release(): ?array {
 function mycrms_available_update(): ?array {
     $github = mycrms_github_release();
     if ($github && version_compare($github['version'], MYCRMS_VERSION, '>')) { return $github; }
-    $manifest = mycrms_update_manifest();
-    if ($manifest) { $manifest['source'] = 'manifest'; }
-    return $manifest;
+    // Fall back to the signed manifest only when GitHub could not be checked.
+    if (!empty($GLOBALS['mycrms_update_error'])
+        && trim((string) (mycrms_settings()['update_manifest_url'] ?? '')) !== '') {
+        $manifest = mycrms_update_manifest();
+        if ($manifest) { $manifest['source'] = 'manifest'; return $manifest; }
+    }
+    return null;
 }
 add_action('wp_ajax_mycrms_check_updates', function () {
     try {
         check_ajax_referer('mycrms_check_updates');
         if (mycrms_level() !== 1) { wp_send_json_error(['message'=>'Owner only.'], 403); }
         delete_transient('mycrms_github_release'); delete_transient('mycrms_update_manifest');
+        $GLOBALS['mycrms_update_error'] = '';
         $update = mycrms_available_update();
+        if (!$update && !empty($GLOBALS['mycrms_update_error'])) {
+            wp_send_json_error(['message'=>(string) $GLOBALS['mycrms_update_error'],
+                'current'=>MYCRMS_VERSION], 200);
+        }
         wp_send_json_success(['current'=>MYCRMS_VERSION,
             'latest'=>$update['version'] ?? MYCRMS_VERSION,
+            'message'=>$update && version_compare($update['version'], MYCRMS_VERSION, '>')
+                ? 'Update available: v' . $update['version']
+                : 'No newer release found. Current version is v' . MYCRMS_VERSION . '.',
             'available'=>!!($update && version_compare($update['version'], MYCRMS_VERSION, '>'))]);
     } catch (Throwable $e) {
         error_log('MyCRM AJAX update check failed: ' . $e->getMessage());
