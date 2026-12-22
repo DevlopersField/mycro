@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.8.7
+Stable tag: 1.8.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,11 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.8.8 =
+* UI (P1): every filter input/select was ~150px tall (flex-basis bug in column labels). Fixed globally.
+* New form-control system: custom select chevron, tick checkboxes, toggle switches for option rows, radios, file and date pickers, focus rings, dark mode.
+* Topbar user chip no longer overflows; minimum text size 11.5px.
 
 = 1.8.7 =
 * Follow-Ups: calendar moved under the page title; shows calls and new leads per day (role-scoped).

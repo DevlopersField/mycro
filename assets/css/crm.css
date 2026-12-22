@@ -506,3 +506,70 @@ body.sidebar-collapsed{--side-w:76px}
 .cal-chip{font-size:11px;font-weight:600;border-radius:999px;padding:1px 7px;width:fit-content}
 .cal-chip.fu{background:#efeaff;color:#5b3df5}.cal-chip.sv{background:#dcfae6;color:#067647}.cal-chip.cl{background:#e0f2fe;color:#0369a1}.cal-chip.nl{background:#fff4d6;color:#b54708}
 @media(max-width:700px){.calendar-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.calendar-head,.calendar-blank{display:none}}
+
+/* ===== Form controls v1.8.8 — one consistent system ===== */
+/* Root-cause fix: flex-basis on a control inside a column-flex <label> became its HEIGHT (150px boxes). */
+label>input,label>select,label>textarea,.filters input,.filters select{flex:0 0 auto}
+.filters input,.filters select{width:100%}
+.filters{align-items:end}
+input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),select,textarea{
+ min-height:44px;height:auto;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background-color:var(--surface);color:var(--text);
+ font:inherit;font-size:14px;line-height:1.3;transition:border-color .15s,box-shadow .15s,background-color .15s}
+input:not([type=checkbox]):not([type=radio]):not([type=file]):hover,select:hover,textarea:hover{border-color:var(--border)}
+input:not([type=checkbox]):not([type=radio]):not([type=file]):focus,select:focus,textarea:focus{outline:0;border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 22%,transparent)}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:.75}
+input:disabled,select:disabled,textarea:disabled{opacity:.55;cursor:not-allowed;background-color:var(--brand-soft)}
+textarea{resize:vertical;min-height:88px}
+/* Select */
+select{appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:38px;text-overflow:ellipsis;white-space:nowrap;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+ background-repeat:no-repeat;background-position:right 12px center;background-size:16px}
+select:focus{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235b3df5' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")}
+html[data-theme="dark"] select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b8c0d4' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")}
+select[multiple]{background-image:none;padding-right:12px;min-height:120px}
+select option{font-size:14px;padding:8px}
+/* Checkbox (tick) */
+input[type=checkbox],input[type=radio]{appearance:none;-webkit-appearance:none;flex:none;width:20px;height:20px;min-height:20px;margin:0;padding:0;
+ border:1.5px solid var(--border);background:var(--surface);cursor:pointer;display:inline-grid;place-content:center;vertical-align:middle;
+ transition:background-color .14s,border-color .14s,box-shadow .14s}
+input[type=checkbox]{border-radius:6px}
+input[type=checkbox]:hover,input[type=radio]:hover{border-color:var(--brand)}
+input[type=checkbox]:checked,input[type=checkbox]:indeterminate{background-color:var(--brand);border-color:var(--brand)}
+input[type=checkbox]:checked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");background-size:74%;background-position:center;background-repeat:no-repeat}
+input[type=checkbox]:indeterminate{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='white' stroke-width='3.6' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E");background-size:74%;background-position:center;background-repeat:no-repeat}
+input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:0;box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 28%,transparent)}
+input[type=checkbox]:disabled,input[type=radio]:disabled{opacity:.5;cursor:not-allowed}
+/* Radio */
+input[type=radio]{border-radius:50%}
+input[type=radio]:checked{border-color:var(--brand);background:radial-gradient(circle,var(--brand) 0 42%,transparent 46%),var(--surface)}
+/* Toggle switch: any "check" option row in a form */
+label.check{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-weight:550;user-select:none}
+label.check input[type=checkbox]{width:42px;height:24px;min-height:24px;border-radius:999px;background:var(--line);border:0;position:relative;background-image:none!important;display:inline-block}
+label.check input[type=checkbox]::before{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.3);transition:transform .16s cubic-bezier(.3,.7,.4,1)}
+label.check input[type=checkbox]:checked{background:var(--brand);border:0}
+label.check input[type=checkbox]:checked::before{transform:translateX(18px)}
+label.check input[type=checkbox]:hover{background:color-mix(in srgb,var(--line) 70%,var(--border))}
+label.check input[type=checkbox]:checked:hover{background:color-mix(in srgb,var(--brand) 88%,#000)}
+label.check input[type=checkbox]:disabled{opacity:.5}
+/* table / bulk-select ticks keep the checkbox look */
+.lead-check,td input[type=checkbox],th input[type=checkbox]{border-radius:6px}
+/* File + date */
+input[type=file]{width:100%;min-height:44px;padding:6px;border:1px dashed var(--border);border-radius:11px;background:var(--surface);color:var(--muted);font:inherit;font-size:13px;cursor:pointer}
+input[type=file]::file-selector-button{margin-right:12px;padding:8px 14px;border:0;border-radius:8px;background:var(--brand-soft);color:var(--brand);font-weight:650;cursor:pointer}
+input[type=file]::file-selector-button:hover{background:var(--brand);color:#fff}
+input[type=date],input[type=datetime-local],input[type=time],input[type=month]{cursor:pointer;min-width:0}
+input[type=date]::-webkit-calendar-picker-indicator,input[type=datetime-local]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator,input[type=month]::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.6;padding:4px;border-radius:6px}
+input[type=date]::-webkit-calendar-picker-indicator:hover,input[type=datetime-local]::-webkit-calendar-picker-indicator:hover{opacity:1;background:var(--brand-soft)}
+html[data-theme="dark"] input[type=date]::-webkit-calendar-picker-indicator,html[data-theme="dark"] input[type=datetime-local]::-webkit-calendar-picker-indicator{filter:invert(.8)}
+html[data-theme="dark"] label.check input[type=checkbox]{background:#3a4358}
+html[data-theme="dark"] label.check input[type=checkbox]:checked{background:var(--brand)}
+@media(max-width:768px){label.check{min-height:48px}select,input:not([type=checkbox]):not([type=radio]){font-size:16px}}
+/* topbar user chip: never overflow */
+.top-user{max-width:min(280px,100%);min-width:0}.top-user .profile-meta{min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1100px){.top-user .profile-meta{display:none}}
+small,.muted small{font-size:max(11.5px,.78em)}
+.top-search input[type=search]{border:0!important;background:transparent!important;box-shadow:none!important;min-height:38px;padding:0 4px!important;width:100%;font-size:14px}
+.top-search .icon{position:static;flex:none}
+.top-search:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 22%,transparent)}
+.filters .btn,.filters button{height:44px;align-self:end}
+input[type=search]::-webkit-search-cancel-button{cursor:pointer}
