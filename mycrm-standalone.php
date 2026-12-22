@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.11.0
+ * Version: 1.11.1
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.11.0');
+define('MYCRMS_VERSION', '1.11.1');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -3598,7 +3598,7 @@ add_action('admin_post_mycrms_apk_from_github', function () {
         if (is_wp_error($res) || (int) wp_remote_retrieve_response_code($res) !== 200) { mycrms_notice_redirect('settings', 'Could not reach GitHub releases. Try again in a minute.', true); }
         $url = ''; $tag = '';
         foreach ((array) json_decode((string) wp_remote_retrieve_body($res), true) as $rel) {
-            if (!empty($rel['draft']) || !empty($rel['prerelease'])) { continue; }
+            if (!empty($rel['draft'])) { continue; }
             foreach ((array) ($rel['assets'] ?? []) as $a) {
                 if (($a['name'] ?? '') === 'mycrm-call-app.apk' && str_starts_with((string) ($a['browser_download_url'] ?? ''), 'https://github.com/')) { $url = $a['browser_download_url']; $tag = (string) ($rel['tag_name'] ?? ''); break 2; }
             }
@@ -5341,7 +5341,8 @@ function mycrms_github_release(): ?array {
         if (!preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', $repo)) { return null; }
         $cached = get_transient('mycrms_github_release');
         if (is_array($cached)) { return $cached; }
-        $response = mycrms_safe_get('https://api.github.com/repos/' . $repo . '/releases/latest', [
+        // List releases (not /latest): app releases (tag app-v*) must never hide plugin releases (tag v*).
+        $response = mycrms_safe_get('https://api.github.com/repos/' . $repo . '/releases?per_page=20', [
             'timeout'=>5,'redirection'=>2,'headers'=>mycrms_github_headers()]);
         if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
             $code = is_wp_error($response) ? 0 : wp_remote_retrieve_response_code($response);
@@ -5352,10 +5353,16 @@ function mycrms_github_release(): ?array {
             set_transient('mycrms_github_release', ['version'=>'0.0.0'], 5 * MINUTE_IN_SECONDS);
             return null;
         }
-        $data = json_decode(wp_remote_retrieve_body($response), true);
-        if (!is_array($data) || !empty($data['draft']) || !empty($data['prerelease'])) { return null; }
-        $version = ltrim(sanitize_text_field((string) ($data['tag_name'] ?? '')), 'vV');
-        if (!preg_match('/^\d+\.\d+\.\d+$/', $version)) { return null; }
+        $list = json_decode(wp_remote_retrieve_body($response), true);
+        $data = null; $best = '0.0.0';
+        foreach ((array) $list as $cand) {
+            if (!is_array($cand) || !empty($cand['draft']) || !empty($cand['prerelease'])) { continue; }
+            $tag = (string) ($cand['tag_name'] ?? '');
+            if (!preg_match('/^v(\d+\.\d+\.\d+)$/', $tag, $tm)) { continue; } // plugin releases only
+            if (version_compare($tm[1], $best, '>')) { $best = $tm[1]; $data = $cand; }
+        }
+        if (!is_array($data)) { return null; }
+        $version = $best;
         $zip = null; $checksum = null;
         foreach ((array) ($data['assets'] ?? []) as $asset) {
             $name = strtolower((string) ($asset['name'] ?? ''));

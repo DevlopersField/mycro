@@ -51,4 +51,4 @@ jobs:
       - name: Attach to release (tags app-v*)
         if: startsWith(github.ref, 'refs/tags/app-v')
         uses: softprops/action-gh-release@v2
-        with: { files: mycrm-call-app.apk }
+        with: { files: mycrm-call-app.apk, prerelease: true }

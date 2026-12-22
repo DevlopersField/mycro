@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.11.0
+Stable tag: 1.11.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,9 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.11.1 =
+* Updater: reads the release list and picks the newest plugin release (tag vX.Y.Z), so Android app releases (tag app-vX.Y.Z) can never hide plugin updates.
 
 = 1.11.0 =
 * New: optional public landing page at the site home (Settings > General), branded login text, Guide sections for APK publishing and the landing page.
