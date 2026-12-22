@@ -748,3 +748,33 @@ document.addEventListener('click',function(e){
 /* Sidebar rhythm (v1.9.9): tell CSS how many items to space */
 (function(){var s=document.querySelector('.sidebar');if(!s)return;function fit(){var n=0;s.querySelectorAll('nav .nav-item').forEach(function(a){if(a.offsetParent!==null)n++;});if(n)s.style.setProperty('--nav-n',n);}
 fit();window.addEventListener('resize',fit);})();
+
+/* v1.12.0 quick call log: chips, auto duration after tel:, sticky bar */
+(function(){
+  var f=document.getElementById('quick-log'); if(!f) return;
+  function field(n){return f.querySelector('[name="'+n+'"]');}
+  function fmt(d){var p=function(n){return n<10?'0'+n:n;};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes());}
+  function setSelect(el,val){el.value=val;el.dispatchEvent(new Event('change',{bubbles:true}));var cs=el.closest('label')&&el.closest('label').querySelector('.cs-label,.select-label'); if(cs){cs.textContent=el.options[el.selectedIndex].text;}}
+  f.querySelectorAll('.qchips').forEach(function(box){
+    box.addEventListener('click',function(e){
+      var b=e.target.closest('.chip'); if(!b) return;
+      var t=box.dataset.target, el=field(t); if(!el) return;
+      box.querySelectorAll('.chip').forEach(function(c){c.classList.remove('on');}); b.classList.add('on');
+      if(t==='disposition'){ setSelect(el,b.dataset.val);
+        var fu=field('next_followup_at'); if((b.dataset.val==='call_later'||b.dataset.val==='callback'||b.dataset.val==='rnr'||b.dataset.val==='busy')&&fu&&!fu.value){var d=new Date();d.setDate(d.getDate()+1);d.setHours(11,0,0,0);fu.value=fmt(d);}
+        if(b.dataset.val==='rnr'||b.dataset.val==='busy'||b.dataset.val==='wrong_number'){var du=field('duration_minutes'); if(du&&!(parseFloat(du.value)>0)) du.value='0';}
+      } else if(t==='duration_minutes'){ el.value=b.dataset.val; }
+      else if(t==='next_followup_at'){ var d2=new Date(); d2.setDate(d2.getDate()+parseInt(b.dataset.days,10)); var hm=b.dataset.at.split(':'); d2.setHours(+hm[0],+hm[1],0,0); el.value=fmt(d2); }
+    });
+  });
+  // Remember when a phone call started; on return, fill the length and open the form.
+  document.querySelectorAll('[data-call]').forEach(function(a){a.addEventListener('click',function(){try{sessionStorage.setItem('mycrmCallStart',String(Date.now()));}catch(e){}});});
+  document.addEventListener('visibilitychange',function(){
+    if(document.visibilityState!=='visible') return;
+    var t; try{t=parseInt(sessionStorage.getItem('mycrmCallStart')||'0',10);sessionStorage.removeItem('mycrmCallStart');}catch(e){return;}
+    if(!t) return; var mins=(Date.now()-t)/60000; if(mins<0.2||mins>180) return;
+    var du=field('duration_minutes'); if(du) du.value=(Math.round(mins*2)/2).toFixed(1).replace(/\.0$/,'');
+    f.classList.add('flash'); f.scrollIntoView({behavior:'smooth',block:'center'}); setTimeout(function(){f.classList.remove('flash');},2500);
+  });
+  document.querySelectorAll('[data-log]').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();f.scrollIntoView({behavior:'smooth',block:'center'});var n=field('notes'); if(n) n.focus({preventScroll:true});});});
+})();

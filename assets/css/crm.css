@@ -740,3 +740,16 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
 [data-theme=dark] .token-chip{background:#241d46;color:#d9d4ff;border-color:#3a3160}
 [data-theme=dark] .sidebar-toggle{background:#1b1632;color:#d9d4ff;border-color:#3a3160}
 [data-theme=dark] .flow-pop,[data-theme=dark] .preview-item{background:#1b1632;border-color:#3a3160;color:#f1eeff}
+
+/* Quick call log v1.12.0 */
+.qchips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px}
+.qchips .chip{border:1px solid var(--line,#ddd8f3);background:var(--surface,#fff);color:inherit;border-radius:999px;padding:8px 14px;min-height:40px;font-weight:650;font-size:14px;cursor:pointer}
+.qchips .chip:hover{background:var(--brand-soft,#efeaff)}.qchips .chip.on{background:var(--brand,#5b3df5);border-color:var(--brand,#5b3df5);color:#fff}
+.quick-log details.more{margin:6px 0 12px}.quick-log details.more summary{cursor:pointer;font-weight:650;color:var(--brand,#5b3df5);padding:8px 0}
+.quick-log.flash{box-shadow:0 0 0 3px var(--brand,#5b3df5);border-radius:14px;transition:box-shadow .3s}
+.lead-actionbar{display:none}
+@media(max-width:900px){
+  .lead-actionbar{display:flex;gap:8px;position:fixed;left:0;right:0;bottom:calc(62px + env(safe-area-inset-bottom));z-index:59;padding:8px 12px;background:var(--surface,#fff);border-top:1px solid var(--line,#e6e2f5);box-shadow:0 -6px 20px rgba(0,0,0,.08)}
+  .lead-actionbar .btn{flex:1;min-height:46px}
+}
+[data-theme=dark] .qchips .chip{background:#1b1632;border-color:#3a3160}[data-theme=dark] .lead-actionbar{background:#1b1632;border-color:#3a3160}

@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.11.1
+ * Version: 1.12.0
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.11.1');
+define('MYCRMS_VERSION', '1.12.0');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -2054,17 +2054,28 @@ function mycrms_page_lead_detail($lead): void {
     if (!mycrms_is_caller()) { echo '<label>Deal Value (₹)<input type="number" step="any" name="deal_value" value="' . esc_attr($lead->deal_value) . '"></label>'; }
     echo '<button class="btn btn-block" type="submit">Update Stage</button></form><hr>';
     // Log call
-    echo '<form method="post" enctype="multipart/form-data" action="' . esc_url(admin_url('admin-post.php')) . '"><h3>Log Call</h3>';
+    echo '<form id="quick-log" class="quick-log" method="post" enctype="multipart/form-data" action="' . esc_url(admin_url('admin-post.php')) . '"><h3>Log Call</h3>';
     echo '<input type="hidden" name="action" value="mycrms_add_call"><input type="hidden" name="lead_id" value="' . (int) $lead->id . '">';
     wp_nonce_field('mycrms_add_call');
+    $quick = ['connected'=>'Connected','rnr'=>'No answer','busy'=>'Busy','call_later'=>'Call later','interested'=>'Interested','meeting_fixed'=>'Visit fixed','not_interested'=>'Not interested','wrong_number'=>'Wrong number'];
+    echo '<div class="qchips" data-target="disposition" role="group" aria-label="Call outcome">';
+    foreach ($quick as $k => $lab) { if (isset(mycrms_dispositions()[$k])) { echo '<button type="button" class="chip" data-val="' . esc_attr($k) . '">' . esc_html($lab) . '</button>'; } }
+    echo '</div>';
     echo '<label>Disposition'; mycrms_select('disposition', mycrms_dispositions(), 'connected'); echo '</label>';
-    echo '<label>Direction'; mycrms_select('direction', ['outgoing'=>'Outgoing','incoming'=>'Incoming'], 'outgoing'); echo '</label>';
     echo '<label>Duration (minutes)<input type="number" step="0.5" min="0" name="duration_minutes" value="0"></label>';
+    echo '<div class="qchips" data-target="duration_minutes" role="group" aria-label="Call length"><button type="button" class="chip" data-val="1">1 min</button><button type="button" class="chip" data-val="2">2 min</button><button type="button" class="chip" data-val="5">5 min</button><button type="button" class="chip" data-val="10">10 min</button></div>';
     echo '<label>Call Notes<textarea name="notes" rows="2" placeholder="What was discussed?"></textarea></label>';
-    echo '<label>Recording Upload<input type="file" name="recording" accept="audio/*,.mp3,.m4a,.wav,.ogg,.amr"></label>';
-    echo '<label>OR Recording URL<input type="url" name="recording_url" placeholder="https://…"></label>';
     echo '<label>Next Follow-Up<input type="datetime-local" name="next_followup_at"></label>';
+    echo '<div class="qchips" data-target="next_followup_at" role="group" aria-label="Quick follow-up"><button type="button" class="chip" data-days="0" data-at="18:00">Today 6 pm</button><button type="button" class="chip" data-days="1" data-at="11:00">Tomorrow 11 am</button><button type="button" class="chip" data-days="3" data-at="11:00">In 3 days</button><button type="button" class="chip" data-days="7" data-at="11:00">Next week</button></div>';
+    echo '<details class="more"><summary>More: direction, recording</summary>';
+    echo '<label>Direction'; mycrms_select('direction', ['outgoing'=>'Outgoing','incoming'=>'Incoming'], 'outgoing'); echo '</label>';
+    echo '<label>Recording Upload<input type="file" name="recording" accept="audio/*,.mp3,.m4a,.wav,.ogg,.amr"></label>';
+    echo '<label>OR Recording URL<input type="url" name="recording_url" placeholder="https://…"></label></details>';
     echo '<button class="btn btn-block" type="submit">Save Call Log</button></form><hr>';
+    // Sticky action bar for phones: Call | WhatsApp | Log
+    echo '<div class="lead-actionbar" role="toolbar" aria-label="Quick actions"><a class="btn" data-call href="tel:' . esc_attr(preg_replace('/[^0-9+]/', '', $lead->phone)) . '">Call</a>'
+        . (mycrms_can_whatsapp($lead) ? '<a class="btn btn-wa" target="_blank" rel="noopener" href="' . esc_url(mycrms_whatsapp_link($lead)) . '">WhatsApp</a>' : '')
+        . '<a class="btn btn-ghost" href="#quick-log" data-log>Log call</a></div>';
     // Note
     echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><h3>Add Note</h3>';
     echo '<input type="hidden" name="action" value="mycrms_add_note"><input type="hidden" name="lead_id" value="' . (int) $lead->id . '">';
