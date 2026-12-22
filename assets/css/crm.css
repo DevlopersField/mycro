@@ -605,3 +605,29 @@ input[type=search]::-webkit-search-cancel-button{cursor:pointer}
  body{overscroll-behavior-y:contain}
 }
 @media(display-mode:standalone){.skip-link{display:none}}
+
+/* Mobile App page v1.9.4 */
+.btn-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip-row{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.chip{border:1px solid var(--border,#dcd8f5);background:transparent;color:inherit;border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600;cursor:pointer;min-height:40px}
+.chip:hover,.chip.active{background:var(--brand,#5b3df5);border-color:var(--brand,#5b3df5);color:#fff}
+.steps-grid h3{margin:14px 0 4px;font-size:15px}
+details summary{cursor:pointer;font-weight:600;padding:8px 0}
+@media(max-width:768px){.btn-row .btn{flex:1 1 140px;justify-content:center;text-align:center}}
+/* Guide on phones v1.9.4 */
+.guide-body{min-width:0}
+.guide-body pre{overflow-x:auto;max-width:100%}
+.guide-body .table-wrap{overflow-x:auto}
+.guide-body code{overflow-wrap:anywhere}
+@media(max-width:900px){
+ .guide-layout{grid-template-columns:minmax(0,1fr)}
+ .guide-toc{flex-wrap:nowrap;overflow-x:auto;position:sticky;top:0;z-index:5;-webkit-overflow-scrolling:touch}
+ .guide-toc a{white-space:nowrap;min-height:40px;display:flex;align-items:center}
+}
+@media(max-width:400px){
+ .topbar{gap:6px;padding-left:10px;padding-right:10px}
+ .top-user .profile-meta{display:none}
+ .top-user{padding:4px 8px;min-width:0}
+ .topbar .search,.topbar form[role=search]{min-width:0;flex:1 1 0}
+}
+@media(max-width:480px){.page-head{flex-wrap:wrap}.page-head .btn{max-width:100%}.kpi small,.kpi .trend{overflow-wrap:anywhere}}

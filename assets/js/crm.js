@@ -655,3 +655,16 @@ document.querySelectorAll('textarea[name*="template"]').forEach(function(t){
  }
  if(document.readyState!=='loading')setup();else document.addEventListener('DOMContentLoaded',setup);
 })();
+
+
+/* Mobile App page: share + folder presets (v1.9.4) */
+document.addEventListener('click',function(e){
+ var sh=e.target.closest('[data-share-url]');
+ if(sh){var d={title:sh.getAttribute('data-share-title')||'',text:sh.getAttribute('data-share-text')||'',url:sh.getAttribute('data-share-url')};
+  if(navigator.share){navigator.share(d).catch(function(){});}
+  else if(navigator.clipboard){navigator.clipboard.writeText(d.text||d.url).then(function(){var o=sh.textContent;sh.textContent='Copied';setTimeout(function(){sh.textContent=o;},1500);});}
+  return;}
+ var ch=e.target.closest('[data-path-set]');
+ if(ch){var i=document.getElementById('app-path');if(i){i.value=ch.getAttribute('data-path-set');i.focus();}
+  document.querySelectorAll('[data-path-set]').forEach(function(c){c.classList.toggle('active',c===ch);});}
+});

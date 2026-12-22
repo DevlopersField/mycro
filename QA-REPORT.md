@@ -1,3 +1,13 @@
+# MyCRM QA Report — v1.9.4 (Mobile App page)
+| Check | Result |
+|---|---|
+| Menu + Settings tab renamed Mobile App | Pass |
+| Save recording folder (Owner); bad path `/storage/../etc` rejected; value restored | Pass |
+| APK set: Download, Share, WhatsApp (wa.me), Copy render; hidden when no APK | Pass |
+| 11 screens at 360px: no horizontal scroll | Pass |
+| Guide clipped text at 390/360px | Fixed (grid minmax(0,1fr), scrollable TOC) |
+| Top-right user chip cut at 360px | Fixed |
+
 # MyCRM QA Report — v1.9.3 (phone app / PWA)
 | Check | Result |
 |---|---|

@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.9.3
+Stable tag: 1.9.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,11 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.9.4 =
+* "Call App" is now "Mobile App": install the CRM as a phone app, download / share (native share, WhatsApp, copy) the call-recording APK, pair a phone, set the recording folder.
+* Owner can save the phone recording folder from the Mobile App page, with brand presets (Samsung, Xiaomi, Google, OnePlus/Oppo/Realme, Vivo).
+* Step-by-step connect guide on the page and in /crm/guide/. Guide and top bar fixed for 360px phones.
 
 = 1.9.3 =
 * Installable phone app (PWA): manifest, service worker (assets only; private pages never cached), icons, Install button, offline page, safe-area support.

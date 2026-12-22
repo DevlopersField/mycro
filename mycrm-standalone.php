@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.9.3
+ * Version: 1.9.4
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.9.3');
+define('MYCRMS_VERSION', '1.9.4');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -787,7 +787,7 @@ function mycrms_menu(): array {
     if ($biz !== 'broker') { $m[] = ['projects','Projects','building']; }
     if ($level <= 3) { $m[] = ['targets','Targets','target']; $m[] = ['automations','Automations','pipeline']; }
     if ($level <= 4) { $m[] = ['reports','Reports','chart']; }
-    if ($level <= 4) { $m[] = ['call-app','Call App','phone']; }
+    if ($level <= 4) { $m[] = ['call-app','Mobile App','phone']; }
     if ($level <= 2) { $m[] = ['import','Import','upload']; $m[] = ['team','Team','team']; }
     if ($level === 1) { $m[] = ['settings','Settings','settings']; }
     $m[] = ['guide','Guide','book']; $m[] = ['profile','Profile','user'];
@@ -2672,7 +2672,7 @@ function mycrms_page_settings(): void {
         . '<button type="button" class="active" data-tab-button="general">General</button>'
         . '<button type="button" data-tab-button="whatsapp">WhatsApp</button>'
         . '<button type="button" data-tab-button="webhooks">Webhooks</button>'
-        . '<button type="button" data-tab-button="callapp">Call App</button>'
+        . '<button type="button" data-tab-button="callapp">Mobile App</button>'
         . '<button type="button" data-tab-button="advanced">Advanced</button></div>';
     $available_update = function_exists('mycrms_cached_update') ? mycrms_cached_update() : null;
     echo '<section class="card update-section"><div><h2>Updates</h2><p class="muted">Current version: <strong>v' . esc_html(MYCRMS_VERSION) . '</strong>'
@@ -2734,7 +2734,7 @@ function mycrms_page_settings(): void {
         . esc_attr($s['webhook_key']) . '" autocomplete="off">'
         . '<button class="btn btn-ghost btn-small" type="button" data-secret-toggle="webhook-key">Reveal</button>'
         . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="webhook-key">Copy</button></span></label></div>';
-    echo '<div class="full" data-setting-tab="callapp"><h2>Call Recording App</h2>'
+    echo '<div class="full" data-setting-tab="callapp"><h2>Mobile App</h2>'
         . '<p class="muted">Android companion app: logs calls and uploads recordings to the lead timeline. Step-by-step help is on the <a href="' . esc_url(mycrms_url('call-app')) . '">Call App</a> page and in the <a href="' . esc_url(mycrms_url('guide')) . '">Guide</a>.</p>'
         . '<label>Phone recording folder path<input name="recording_path" maxlength="200" value="' . esc_attr($s['recording_path']) . '" placeholder="/storage/emulated/0/Recordings/Call"><small>The folder on the phone where its dialer saves call recordings. The app watches this folder and uploads new files. Samsung: <code>/storage/emulated/0/Recordings/Call</code> · Xiaomi: <code>/storage/emulated/0/MIUI/sound_recorder/call_rec</code> · Google Dialer: <code>/storage/emulated/0/Recordings</code>.</small></label>'
         . '<label>APK download URL (HTTPS)<input type="url" name="apk_url" value="' . esc_attr($s['apk_url']) . '" placeholder="https://…/mycrm-companion.apk"><small>Link to your signed companion APK (for example a GitHub Release asset). Shown as the Download button on the Call App page.</small></label></div>';
@@ -5347,38 +5347,44 @@ function mycrms_page_call_app(): void {
     $devices = $wpdb->get_results('SELECT d.* FROM ' . mycrms_table('devices') . " d WHERE $where AND d.status IN ('active','pending','revoked') ORDER BY d.id DESC LIMIT 50");
     $code = get_transient('mycrms_pair_show_' . $me);
     $active = 0; foreach ($devices as $d) { if ($d->status === 'active') { $active++; } }
-    echo '<div class="page-head"><div><h1>Call Recording App</h1><p class="subtitle">Connect an Android phone so calls and recordings appear on the lead timeline automatically.</p></div>'
+    echo '<div class="page-head"><div><h1>Mobile App</h1><p class="subtitle">Install the CRM on your phone and connect the call-recording app so calls and recordings land on the lead timeline.</p></div>'
         . '<a class="btn btn-ghost" href="' . esc_url(mycrms_url('guide') . '#call-app') . '">Open Guide</a></div>';
     if (!is_ssl() && !in_array(wp_parse_url(home_url(), PHP_URL_HOST), ['localhost','127.0.0.1'], true) && !str_ends_with((string) wp_parse_url(home_url(), PHP_URL_HOST), '.local')) {
         echo '<div class="guide-note">This site is not using HTTPS. The phone app sends its token and recordings over the network — enable HTTPS before real use.</div>';
     }
+    $apk = (string) $s['apk_url'];
+    $presets = ['Samsung'=>'/storage/emulated/0/Recordings/Call','Xiaomi / Redmi / Poco'=>'/storage/emulated/0/MIUI/sound_recorder/call_rec','Google Dialer / Pixel'=>'/storage/emulated/0/Recordings','OnePlus / Oppo / Realme'=>'/storage/emulated/0/Music/Recordings/Call Recordings','Vivo / iQOO'=>'/storage/emulated/0/Record/Call'];
+    $pair_link = $code ? 'mycrmapp://pair?server=' . rawurlencode(home_url('/')) . '&code=' . rawurlencode($code) : '';
     echo '<div class="grid-2 steps-grid">';
-    // Step 0: install CRM as phone app
-    echo '<section class="card step install-card" style="grid-column:1/-1"><h2>Use the CRM as a phone app</h2>'
-        . '<p class="muted">Works on any phone, nothing to download. All CRM features, built for small screens.</p>'
-        . '<p><button class="btn" type="button" data-install-app hidden>Install app</button> '
-        . '<span class="muted" data-install-hint>Android: Chrome menu → <strong>Install app</strong> / <strong>Add to Home screen</strong>. iPhone: Share → <strong>Add to Home Screen</strong>.</span></p></section>';
-    // Step 1
-    echo '<section class="card step"><span class="step-no">1</span><h2>Download the call-recording app</h2>';
-    if ($s['apk_url'] !== '') {
-        echo '<p class="muted">Install on the sales phone. Android may ask you to allow installs from this source.</p><p><a class="btn" href="' . esc_url($s['apk_url']) . '" rel="noopener">Download APK</a></p>';
+    // Get the app
+    echo '<section class="card step"><h2>1. Get the app</h2>'
+        . '<h3>CRM app (all features)</h3><p class="muted">Works on any phone, nothing to download. Built for small screens.</p>'
+        . '<p><button class="btn" type="button" data-install-app hidden>Install CRM app</button> '
+        . '<span class="muted" data-install-hint>Android: Chrome menu → <strong>Install app</strong>. iPhone: Share → <strong>Add to Home Screen</strong>.</span></p>'
+        . '<h3>Call-recording app (Android APK)</h3>';
+    if ($apk !== '') {
+        $msg = 'Install the ' . mycrms_app_name() . ' call app on your phone: ' . $apk;
+        echo '<p class="muted">Logs calls and uploads recordings to the lead timeline. Android may ask you to allow installs from this source.</p>'
+            . '<p class="btn-row"><a class="btn" href="' . esc_url($apk) . '" rel="noopener">Download APK</a>'
+            . '<button class="btn btn-ghost" type="button" data-share-title="' . esc_attr(mycrms_app_name() . ' call app') . '" data-share-url="' . esc_attr($apk) . '" data-share-text="' . esc_attr($msg) . '">Share</button>'
+            . '<a class="btn btn-ghost" target="_blank" rel="noopener" href="' . esc_url('https://wa.me/?text=' . rawurlencode($msg)) . '">WhatsApp</a></p>'
+            . '<label>APK link<span class="secret-field"><input id="apk-link" readonly value="' . esc_attr($apk) . '"><button class="btn btn-ghost btn-small" type="button" data-copy-target="apk-link">Copy</button></span></label>';
     } else {
-        echo '<p class="muted">The APK is not published yet.</p>' . ($level === 1
-            ? '<p><a class="btn btn-ghost" href="' . esc_url(mycrms_url('settings')) . '">Add the APK link in Settings → Call App</a></p>'
-            : '<p class="muted">Ask the Owner to add the APK link in Settings.</p>');
+        echo '<p class="muted">The APK is not published yet. Download, Share and WhatsApp buttons appear here once the link is added.</p>' . ($level === 1
+            ? '<p><a class="btn btn-ghost" href="' . esc_url(mycrms_url('settings')) . '">Add the APK link in Settings → Mobile App</a></p>'
+            : '<p class="muted">Ask the Owner to add the APK link.</p>');
     }
     echo '</section>';
-    // Step 2
-    echo '<section class="card step"><span class="step-no">2</span><h2>Connect this phone</h2>';
+    // Connect
+    echo '<section class="card step"><h2>2. Connect this phone</h2>';
     if ($code) {
-        echo '<p class="muted">Enter these in the app (valid 15 minutes, one use):</p>'
+        echo '<p class="muted">Enter in the app (valid 15 minutes, one use). Or open the link on the phone with the app installed.</p>'
             . '<label>Server address<span class="secret-field"><input id="app-server" readonly value="' . esc_attr(home_url('/')) . '">'
             . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="app-server">Copy</button></span></label>'
             . '<label>Pairing code<span class="secret-field"><input id="app-code" readonly class="pair-code" value="' . esc_attr($code) . '">'
             . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="app-code">Copy</button></span></label>'
-            . '<p><a class="btn" href="' . esc_url('mycrmapp://pair?server=' . rawurlencode(home_url('/')) . '&code=' . rawurlencode($code)) . '">Open phone app and connect</a></p>'
-            . '<label>Or share this pairing link<span class="secret-field"><input id="app-link" readonly value="' . esc_attr('mycrmapp://pair?server=' . rawurlencode(home_url('/')) . '&code=' . rawurlencode($code)) . '">'
-            . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="app-link">Copy</button></span></label>';
+            . '<p class="btn-row"><a class="btn" href="' . esc_url($pair_link) . '">Open app and connect</a>'
+            . '<button class="btn btn-ghost" type="button" data-share-title="Connect phone" data-share-url="' . esc_attr($pair_link) . '" data-share-text="' . esc_attr('Connect your phone to ' . mycrms_app_name() . ' (valid 15 min, one use): ' . $pair_link) . '">Share pairing link</button></p>';
     }
     echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mycrms_pairing_code">';
     wp_nonce_field('mycrms_pairing_code');
@@ -5391,17 +5397,38 @@ function mycrms_page_call_app(): void {
         echo '<label>Connect for user'; mycrms_select('for_user', $opts, (string) $me); echo '</label>';
     }
     echo '<button class="btn" type="submit">' . ($code ? 'Generate a new code' : 'Generate pairing code') . '</button></form></section>';
-    // Step 3
-    echo '<section class="card step"><span class="step-no">3</span><h2>Recording folder</h2>'
-        . '<p class="muted">In the app, set this folder. The app watches it and uploads each new recording.</p>'
-        . '<label>Folder on the phone<span class="secret-field"><input id="app-path" readonly value="' . esc_attr($s['recording_path']) . '">'
-        . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="app-path">Copy</button></span></label>'
-        . '<p class="muted">First turn on call recording in the phone dialer app. Folder differs by brand.'
-        . ($level === 1 ? ' <a href="' . esc_url(mycrms_url('settings')) . '">Change default</a>' : '') . '</p></section>';
-    // Step 4
-    echo '<section class="card step"><span class="step-no">4</span><h2>Verify</h2>'
+    // Recording path
+    echo '<section class="card step" id="recording-folder"><h2>3. Recording folder</h2>'
+        . '<p class="muted">The folder on the phone where call recordings are saved. The app watches it and uploads each new file.</p>';
+    if ($level === 1) {
+        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mycrms_save_app_path">';
+        wp_nonce_field('mycrms_save_app_path');
+        echo '<label>Folder on the phone<input id="app-path" name="recording_path" maxlength="200" value="' . esc_attr($s['recording_path']) . '"></label>'
+            . '<div class="chip-row" role="group" aria-label="Pick your phone brand">';
+        foreach ($presets as $brand => $path) { echo '<button type="button" class="chip" data-path-set="' . esc_attr($path) . '">' . esc_html($brand) . '</button>'; }
+        echo '</div><p class="btn-row"><button class="btn" type="submit">Save folder</button>'
+            . '<button class="btn btn-ghost" type="button" data-copy-target="app-path">Copy</button></p></form>';
+    } else {
+        echo '<label>Folder on the phone<span class="secret-field"><input id="app-path" readonly value="' . esc_attr($s['recording_path']) . '">'
+            . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="app-path">Copy</button></span></label>';
+    }
+    echo '<details><summary>Not sure which folder? Common ones by brand</summary><div class="table-wrap"><table class="table"><tbody>';
+    foreach ($presets as $brand => $path) { echo '<tr><td>' . esc_html($brand) . '</td><td><code>' . esc_html($path) . '</code></td></tr>'; }
+    echo '</tbody></table></div><p class="muted">Open the phone’s Files app, find where the newest call recording is, and use that exact folder. Turn on call recording in the phone dialer first.</p></details></section>';
+    // Verify
+    echo '<section class="card step"><h2>4. Verify</h2>'
         . '<p><span class="badge ' . ($active ? 'status-available' : 'stage-attempted') . '">' . ($active ? $active . ' phone(s) connected' : 'No phone connected yet') . '</span></p>'
         . '<p class="muted">Make a test call. Within about a minute it shows in <a href="' . esc_url(mycrms_url('calls')) . '">Call Reports</a> and on the lead timeline, with an audio player once the recording uploads.</p></section>';
+    // How-to
+    echo '<section class="card step" style="grid-column:1/-1"><h2>How to connect — step by step</h2><ol>'
+        . '<li>On the phone, turn on <strong>call recording</strong> in the dialer app (Phone → Settings → Call recording).</li>'
+        . '<li>Install the <strong>call-recording app</strong> (Download APK above). Allow “install unknown apps” for your browser once.</li>'
+        . '<li>On this page press <strong>Generate pairing code</strong>.</li>'
+        . '<li>In the app: enter the <strong>server address</strong> and <strong>pairing code</strong>, or tap <strong>Open app and connect</strong> on the phone.</li>'
+        . '<li>In the app set the <strong>recording folder</strong> from step 3, and allow <em>Phone</em>, <em>Call log</em> and <em>Files / Audio</em>.</li>'
+        . '<li>Set the app’s battery mode to <strong>Unrestricted</strong> so it keeps uploading.</li>'
+        . '<li>Make a test call. The phone must show here as <strong>Active</strong> under Connected phones.</li></ol>'
+        . '<p><a class="btn btn-ghost" href="' . esc_url(mycrms_url('guide') . '#call-app') . '">Full mobile app guide</a></p></section>';
     echo '</div>';
     echo '<section class="card"><h2>Connected phones</h2>';
     if (!$devices) { echo '<p class="muted">No phones yet. Generate a pairing code in step 2.</p>'; }
@@ -5442,7 +5469,7 @@ function mycrms_guide_shot(string $file, string $caption): void {
 }
 function mycrms_page_guide(): void {
     $toc = ['start'=>'Quick start','roles'=>'Roles and access','leads'=>'Leads','lead-page'=>'Lead page and stages','pipeline'=>'Pipeline','followups'=>'Follow-ups and calendar',
-        'calls'=>'Calls and reports','call-app'=>'Call Recording App','whatsapp'=>'WhatsApp','automations'=>'Automations','settings'=>'Settings and updates','security'=>'Security and privacy','help'=>'Troubleshooting','api'=>'Phone app API (developers)'];
+        'calls'=>'Calls and reports','call-app'=>'Mobile App','whatsapp'=>'WhatsApp','automations'=>'Automations','settings'=>'Settings and updates','security'=>'Security and privacy','help'=>'Troubleshooting','api'=>'Phone app API (developers)'];
     echo '<div class="page-head"><div><h1>Guide</h1><p class="subtitle">How to use ' . esc_html(mycrms_app_name()) . ' — one page, with screenshots.</p></div>'
         . (mycrms_level() === 1 ? '<a class="btn btn-ghost" href="' . esc_url(mycrms_url('settings')) . '">Back to Settings</a>' : '') . '</div>';
     echo '<div class="guide-layout"><nav class="guide-toc" aria-label="Guide sections">';
@@ -5493,21 +5520,21 @@ function mycrms_page_guide(): void {
     mycrms_guide_shot('call-reports.jpg','Call Reports.');
     echo '</section>';
 
-    echo '<section class="card" id="call-app"><h2>Call Recording App (Android)</h2><p>The phone app sends each call and its recording to the CRM automatically. The recording appears on the lead timeline with an audio player.</p>'
+    echo '<section class="card" id="call-app"><h2>Mobile App</h2><p>Two parts: the <strong>CRM app</strong> (install from the browser, all features) and the <strong>call-recording app</strong> (Android APK, sends each call and recording to the lead timeline with an audio player). Find both under <strong>Mobile App</strong> in the menu.</p>'
         . '<h3>Connect a phone — 5 steps</h3><ol>'
-        . '<li>Open <a href="' . esc_url(mycrms_url('call-app')) . '">Call App</a> in the menu.</li>'
+        . '<li>Open <a href="' . esc_url(mycrms_url('call-app')) . '">Mobile App</a> in the menu.</li>'
         . '<li><strong>Download APK</strong> and install it on the sales phone (allow “install unknown apps” for your browser once).</li>'
         . '<li>Turn on <strong>call recording</strong> in the phone’s own dialer app.</li>'
-        . '<li>On the Call App page press <strong>Generate pairing code</strong>. Enter the <strong>server address</strong> and the <strong>8-letter code</strong> in the app. The code lasts 15 minutes and works once.</li>'
+        . '<li>On the Mobile App page press <strong>Generate pairing code</strong>. Enter the <strong>server address</strong> and the <strong>8-letter code</strong> in the app. The code lasts 15 minutes and works once.</li>'
         . '<li>In the app set the <strong>recording folder</strong> shown on the page, and allow the permissions it asks for (phone, call log, files / audio). Make a test call.</li></ol>';
-    mycrms_guide_shot('call-app.jpg','Call App page: download, pairing code, recording folder, connected phones.');
+    mycrms_guide_shot('call-app.jpg','Mobile App page: download, pairing code, recording folder, connected phones.');
     echo '<h3>Where do phones save recordings?</h3><div class="table-wrap"><table class="table"><thead><tr><th>Phone</th><th>Usual folder</th></tr></thead><tbody>'
         . '<tr><td>Samsung</td><td><code>/storage/emulated/0/Recordings/Call</code></td></tr>'
         . '<tr><td>Xiaomi / Redmi / Poco</td><td><code>/storage/emulated/0/MIUI/sound_recorder/call_rec</code></td></tr>'
         . '<tr><td>Google Dialer / Pixel</td><td><code>/storage/emulated/0/Recordings</code></td></tr>'
         . '<tr><td>OnePlus / Oppo / Realme</td><td><code>/storage/emulated/0/Music/Recordings/Call Recordings</code></td></tr></tbody></table></div>'
-        . '<p class="muted">Not sure? Open the phone’s Files app, find where the last call recording is, and put that exact path in <strong>Settings → Call App</strong> (Owner). Phones that use this path get it automatically from the server.</p>';
-    mycrms_guide_shot('settings-callapp.jpg','Settings → Call App: the Owner sets the default recording folder and the APK download link.');
+        . '<p class="muted">Not sure? Open the phone’s Files app, find where the last call recording is, and put that exact path in <strong>Settings → Mobile App</strong> (Owner). Phones that use this path get it automatically from the server.</p>';
+    mycrms_guide_shot('settings-callapp.jpg','Settings → Mobile App: the Owner sets the default recording folder and the APK download link.');
     echo '<h3>If a recording does not appear</h3><ul><li>Check the phone shows as <em>Connected</em> with a recent “Last seen”.</li><li>Open the recording folder in Files and make sure the file is there and ends in mp3, m4a, wav, amr, aac, ogg or 3gp (max 25 MB).</li><li>Battery saver can stop the app — set it to “Unrestricted”.</li><li>Lost phone? Press <strong>Disconnect</strong> next to it — it stops working immediately.</li></ul>'
         . '<div class="guide-note">Recording calls may need the other person’s consent under local law. Tell customers calls may be recorded, and respect Do Not Call requests.</div></section>';
 
@@ -5524,7 +5551,7 @@ function mycrms_page_guide(): void {
 
     echo '<section class="card" id="settings"><h2>Settings and updates (Owner)</h2><ul>'
         . '<li><strong>General:</strong> company name, logo, business type (Broker, Developer or both).</li>'
-        . '<li><strong>WhatsApp, Webhooks, Call App:</strong> described above. The webhook sends portal / ad leads into the CRM using a secret key.</li>'
+        . '<li><strong>WhatsApp, Webhooks, Mobile App:</strong> described above. The webhook sends portal / ad leads into the CRM using a secret key.</li>'
         . '<li><strong>Updates:</strong> <em>Check for Updates</em> compares your version with the latest GitHub release. Update from WordPress → Plugins.</li>'
         . '<li><strong>Danger Zone:</strong> data is kept when the plugin is removed unless you tick the delete option.</li></ul></section>';
 
@@ -5588,3 +5615,16 @@ function mycrms_pwa_output(string $what): void {
         . '<p>Leads and follow-ups need a connection. Check your internet and try again.</p><button onclick="location.reload()">Try again</button></div></body></html>';
     exit;
 }
+
+
+add_action('admin_post_mycrms_save_app_path', function () {
+    mycrms_check_nonce('mycrms_save_app_path');
+    if (mycrms_level() !== 1) { wp_die('Owner only.', '', 403); }
+    $path = trim(mycrms_request_text($_POST, 'recording_path'));
+    if (!preg_match('#^/[A-Za-z0-9 _./()\-]{1,198}$#', $path) || str_contains($path, '..')) {
+        mycrms_notice_redirect('call-app', 'Folder path not valid. Use a path like /storage/emulated/0/Recordings/Call');
+    }
+    $s = mycrms_settings(); $s['recording_path'] = $path; update_option('mycrm_settings', $s);
+    mycrms_audit('app_path_changed', 'settings', 0, $path);
+    mycrms_notice_redirect('call-app', 'Recording folder saved. Phones pick it up within minutes.');
+});
