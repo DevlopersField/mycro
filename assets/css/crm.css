@@ -221,7 +221,7 @@ pre{background:#17122b;color:#d9f7d9;padding:14px;border-radius:11px;overflow-x:
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
   outline:3px solid var(--focus);outline-offset:2px}
 @media(max-width:1100px){.lead-grid{grid-template-columns:1fr 1fr}.actions-card{grid-column:1/-1}}
-@media(max-width:820px){
+@media(max-width:900px){
   .sidebar{display:none}.content{padding:18px 14px 96px}.top-user{display:none}.topbar{padding:10px 14px}
   .top-search{min-width:0}.top-actions .btn{display:none}
   .grid-2,.form-grid,.lead-grid{grid-template-columns:1fr}
@@ -726,3 +726,17 @@ body.sidebar-collapsed .nav-item{justify-content:center;padding-left:0;padding-r
 .temp{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.5;vertical-align:middle;cursor:help}
 .temp-hot{background:#fee4e2;color:#b42318}.temp-warm{background:#fff4d6;color:#b54708}.temp-cold{background:#e0f2fe;color:#175cd3}
 [data-theme=dark] .temp-hot{background:#4a1d1a;color:#fda29b}[data-theme=dark] .temp-warm{background:#3a2a0a;color:#fec84b}[data-theme=dark] .temp-cold{background:#10303f;color:#84caff}
+
+/* QA round v1.11.0: focus, tap targets, dark gaps, 821-900px nav gap closed (mobile nav now starts at 900px) */
+a:focus-visible,button:focus-visible,.kanban-card:focus-visible,.cal-item:focus-visible,.flow-node:focus-visible,.flow-plus:focus-visible,.flow-pop-item:focus-visible,.seg-btn:focus-visible,summary:focus-visible{outline:3px solid var(--brand,#5b3df5);outline-offset:2px}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid rgba(91,61,245,.35);outline-offset:1px}
+@media(max-width:900px){
+  .content{padding-bottom:150px}
+  .btn,.btn-small,.chip,.seg-btn{min-height:44px}
+  select,textarea,input:not([type=checkbox]):not([type=radio]){font-size:16px}
+  .fab{width:52px;height:52px}
+}
+[data-theme=dark] .flow-node{background:#1b1632;border-color:#3a3160;color:#f1eeff}
+[data-theme=dark] .token-chip{background:#241d46;color:#d9d4ff;border-color:#3a3160}
+[data-theme=dark] .sidebar-toggle{background:#1b1632;color:#d9d4ff;border-color:#3a3160}
+[data-theme=dark] .flow-pop,[data-theme=dark] .preview-item{background:#1b1632;border-color:#3a3160;color:#f1eeff}

@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.10.0
+Stable tag: 1.11.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,12 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.11.0 =
+* New: optional public landing page at the site home (Settings > General), branded login text, Guide sections for APK publishing and the landing page.
+* New: Settings > Mobile App "Fetch latest APK" pulls the APK built by GitHub onto your server.
+* Security/isolation: channel partners no longer see staff leaderboard or staff names; team leaders without a team no longer see other users' numbers; smart lists and routing report limited to managers.
+* Fixes (from a 20-agent review): lead pagination keeps search/tag/sort; duplicate phone matching handles (), dots and spaces; property search works; site visit date must be in the future and reschedule cancels the old reminder; completing a follow-up clears Overdue; calendar export uses the site time zone; recording upload limit follows the real PHP limit; settings no longer lose edits when the APK upload fails; automation runs cannot double-run and recover when stuck; graph validation rejects malformed JSON safely; mobile navigation gap at 821-900px closed; focus outlines and tap targets improved.
 
 = 1.10.0 =
 * Security: phone call events only attach to leads the phone's user may access; revoked/inactive users' phones stop working; automation webhooks need an https allow-listed host (Settings > Webhooks); updates require a .sha256 release asset.

@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.10.0
+ * Version: 1.11.0
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.10.0');
+define('MYCRMS_VERSION', '1.11.0');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -75,7 +75,10 @@ function mycrms_settings(): array {
         'whatsapp_connection_status'=>'not_connected','whatsapp_display_number'=>'',
         'whatsapp_last_tested_at'=>'','delete_data_on_uninstall'=>'0',
         'webhook_key'=>'','daily_report_email'=>'0','update_manifest_url'=>'','update_public_key'=>'','github_repo'=>'DevlopersField/mycro','github_token'=>'',
-        'recording_path'=>'/storage/emulated/0/Recordings/Call','apk_url'=>'','apk_meta'=>[]];
+        'recording_path'=>'/storage/emulated/0/Recordings/Call','apk_url'=>'','apk_meta'=>[],
+        'landing_enabled'=>'0','landing_headline'=>'Every real-estate lead. One place. Closed on WhatsApp.',
+        'landing_tagline'=>'Lead tracking, follow-ups, call recording and automations for brokers and developers.',
+        'landing_whatsapp'=>'','landing_email'=>'','landing_show_app'=>'1','landing_noindex'=>'0'];
     // Only current settings are returned; legacy keys from older builds are ignored.
     return array_intersect_key(wp_parse_args((array) get_option('mycrm_settings', []), $defaults), $defaults);
 }
@@ -753,8 +756,15 @@ function mycrms_temp_badge($lead): string {
     if ($r['label'] === '') { return ''; }
     return '<span class="temp temp-' . strtolower($r['label']) . '" title="' . esc_attr('Score ' . $r['score'] . ': ' . $r['why']) . '">' . esc_html($r['label']) . '</span>';
 }
+/** Largest recording upload this server will really accept (PHP limits can be far below 25 MB). */
+function mycrms_max_upload(): int {
+    $ini = fn(string $k) => (int) wp_convert_hr_to_bytes((string) ini_get($k));
+    $caps = array_filter([25 * MB_IN_BYTES, $ini('upload_max_filesize'), $ini('post_max_size')], fn($n) => $n > 0);
+    return (int) min($caps);
+}
 function mycrms_money($v): string {
     $v = (float) $v; if ($v <= 0) { return '—'; }
+    if ($v >= 9995000) { $v = max($v, 10000000); } // 99.99 L rounds up to 1 Cr, never "100 L"
     if ($v >= 10000000) { return '₹' . rtrim(rtrim(number_format($v/10000000,2),'0'),'.') . ' Cr'; }
     if ($v >= 100000) { return '₹' . rtrim(rtrim(number_format($v/100000,2),'0'),'.') . ' L'; }
     return '₹' . number_format($v);
@@ -799,10 +809,13 @@ function mycrms_phone_key(string $phone): string {
 }
 function mycrms_find_duplicate(string $phone, int $exclude = 0) {
     global $wpdb; $key = mycrms_phone_key($phone); if (strlen($key) < 7) { return null; }
+    $clean = fn(string $c) => 'REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(' . $c . ',\' \',\'\'),\'-\',\'\'),\'+\',\'\'),\'(\',\'\'),\')\',\'\'),\'.\',\'\')';
+    // 10+ digit keys match as a suffix (country code tolerated); shorter keys must match exactly.
+    $op = strlen($key) >= 10 ? 'LIKE' : '=';
+    $val = strlen($key) >= 10 ? '%' . $wpdb->esc_like($key) : $key;
     return $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . mycrms_table('leads')
-        . ' WHERE id != %d AND (REPLACE(REPLACE(REPLACE(phone," ",""),"-",""),"+","") LIKE %s'
-        . ' OR REPLACE(REPLACE(REPLACE(whatsapp," ",""),"-",""),"+","") LIKE %s) LIMIT 1',
-        $exclude, '%' . $wpdb->esc_like($key), '%' . $wpdb->esc_like($key)));
+        . ' WHERE id != %d AND (' . $clean('phone') . " $op %s OR " . $clean('whatsapp') . " $op %s) LIMIT 1",
+        $exclude, $val, $val));
 }
 function mycrms_menu(): array {
     $level = mycrms_level(); $biz = mycrms_business();
@@ -1007,11 +1020,83 @@ function mycrms_shell_close(): void {
     echo '<a href="' . esc_url(wp_logout_url(mycrms_url('login'))) . '">' . mycrms_icon('user') . 'Logout</a></div>';
     echo '<div class="client-toasts" id="client-toasts" aria-live="polite"></div>';
 }
+/** Public landing page at the site home (opt-in). Guests see it, CRM users are sent to the CRM. */
+add_action('template_redirect', function (): void {
+    if (is_admin() || wp_doing_ajax() || (defined('REST_REQUEST') && REST_REQUEST) || is_feed() || is_preview() || is_customize_preview()) { return; }
+    if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET','HEAD'], true) || !is_front_page()) { return; }
+    if (get_query_var('mycrm_route', null) !== null && get_query_var('mycrm_route', null) !== '') { return; }
+    $s = mycrms_settings();
+    if (($s['landing_enabled'] ?? '0') !== '1' || isset($_GET['nolanding'])) { return; }
+    $path = (string) wp_parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+    if (rtrim($path, '/') !== rtrim((string) wp_parse_url(home_url('/'), PHP_URL_PATH), '/')) { return; }
+    if (is_user_logged_in()) {
+        if (mycrms_can_use()) { nocache_headers(); wp_safe_redirect(mycrms_url(), 302); exit; }
+        return; // a logged-in non-CRM user keeps the normal site
+    }
+    mycrms_render_landing($s); exit;
+}, 1);
+function mycrms_render_landing(array $s): void {
+    $name = mycrms_app_name();
+    $login = mycrms_url('login');
+    $wa = preg_replace('/\D+/', '', (string) ($s['landing_whatsapp'] ?? ''));
+    $demo = $wa ? 'https://wa.me/' . $wa . '?text=' . rawurlencode('Hi, I would like a demo of ' . $name) : (is_email($s['landing_email'] ?? '') ? 'mailto:' . $s['landing_email'] : '');
+    $features = [
+        ['Real-estate pipeline','New to Site Visit to Booked, with a required rejection reason, follow-up date and deal value.'],
+        ['No duplicate leads','The same phone number is blocked, and the existing lead is shown instead.'],
+        ['Lead capture','Portals, ads and forms push new leads in through a secure webhook.'],
+        ['Follow-ups that stick','Today, Overdue and Upcoming lists, so no enquiry is forgotten.'],
+        ['WhatsApp in one tap','Open a chat with a ready message template for every lead.'],
+        ['Automations','A visual builder with triggers, waits, branches and a safe test run.'],
+        ['Hot / Warm / Cold','A simple lead temperature so callers start with the best leads.'],
+        ['Call recording app','The Android app syncs calls and recordings to each lead timeline.'],
+    ];
+    nocache_headers();
+    header('Cache-Control: public, max-age=300, s-maxage=300'); header('Vary: Cookie'); header('Content-Type: text/html; charset=' . get_bloginfo('charset'));
+    if (($s['landing_noindex'] ?? '0') === '1') { header('X-Robots-Tag: noindex, nofollow'); }
+    $logo = mycrms_company_logo_url();
+    echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+        . '<title>' . esc_html($name . ' — ' . ($s['landing_headline'] ?? '')) . '</title>'
+        . '<meta name="description" content="' . esc_attr($s['landing_tagline'] ?? '') . '">'
+        . '<link rel="canonical" href="' . esc_url(home_url('/')) . '"><meta name="theme-color" content="#5b3df5">'
+        . '<meta property="og:title" content="' . esc_attr($name) . '"><meta property="og:description" content="' . esc_attr($s['landing_tagline'] ?? '') . '"><meta property="og:type" content="website">'
+        . (($s['landing_noindex'] ?? '0') === '1' ? '<meta name="robots" content="noindex,nofollow">' : '')
+        . '<style>*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1d1b2e;background:#fff}'
+        . 'a{color:inherit}.wrap{max-width:1080px;margin:0 auto;padding:0 20px}'
+        . 'header{padding:16px 0}.bar{display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;text-decoration:none}'
+        . '.brand img{height:36px;width:auto;border-radius:8px}.mark{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:#5b3df5;color:#fff}'
+        . '.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 22px;border-radius:12px;background:#5b3df5;color:#fff;font-weight:700;text-decoration:none;border:2px solid #5b3df5}'
+        . '.btn.alt{background:#fff;color:#5b3df5}.btn:hover{filter:brightness(.95)}.btn:focus-visible{outline:3px solid #b9a8ff;outline-offset:2px}'
+        . '.hero{padding:56px 0 48px;text-align:center;background:linear-gradient(180deg,#f4f1ff,#fff)}.hero h1{font-size:clamp(30px,6vw,52px);line-height:1.1;margin:0 auto 16px;max-width:820px}'
+        . '.hero p{font-size:clamp(17px,2.4vw,21px);color:#4b4766;max-width:680px;margin:0 auto 26px}.cta{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}'
+        . 'section{padding:48px 0}h2{font-size:clamp(24px,4vw,34px);margin:0 0 24px;text-align:center}'
+        . '.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}.card{border:1px solid #e6e2f5;border-radius:16px;padding:20px}.card h3{margin:0 0 6px;font-size:18px}.card p{margin:0;color:#4b4766}'
+        . '.steps{counter-reset:s;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;padding:0;list-style:none}'
+        . '.steps li{counter-increment:s;border-radius:16px;background:#f4f1ff;padding:20px}.steps li:before{content:counter(s);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#5b3df5;color:#fff;font-weight:800;margin-bottom:10px}'
+        . '.band{background:#1d1b2e;color:#fff;text-align:center;border-radius:20px;padding:40px 20px}.band p{color:#d9d4ff;margin:0 0 22px}'
+        . 'footer{padding:28px 0;color:#6b6788;font-size:14px;text-align:center}</style></head><body>'
+        . '<header><div class="wrap bar"><a class="brand" href="' . esc_url(home_url('/')) . '">'
+        . ($logo ? '<img src="' . esc_url($logo) . '" alt="">' : '<span class="mark">' . esc_html(mb_substr($name, 0, 1)) . '</span>') . esc_html($name) . '</a>'
+        . '<a class="btn alt" href="' . esc_url($login) . '">Login</a></div></header>'
+        . '<main><div class="hero"><div class="wrap"><h1>' . esc_html($s['landing_headline'] ?? '') . '</h1><p>' . esc_html($s['landing_tagline'] ?? '') . '</p>'
+        . '<div class="cta"><a class="btn" href="' . esc_url($login) . '">Log in to CRM</a>' . ($demo ? '<a class="btn alt" href="' . esc_url($demo) . '">Request a demo</a>' : '') . '</div></div></div>'
+        . '<section><div class="wrap"><h2>What you get</h2><div class="grid">';
+    foreach ($features as $f) { echo '<div class="card"><h3>' . esc_html($f[0]) . '</h3><p>' . esc_html($f[1]) . '</p></div>'; }
+    echo '</div></div></section><section><div class="wrap"><h2>How it works</h2><ol class="steps">'
+        . '<li><strong>Capture</strong><br>Leads arrive from your portals, ads, website or manual entry.</li>'
+        . '<li><strong>Follow up and call</strong><br>Your team calls, chats on WhatsApp and logs every outcome.</li>'
+        . '<li><strong>Book</strong><br>Move leads to site visit and booking with the rules that keep data clean.</li></ol></div></section>';
+    if (($s['landing_show_app'] ?? '1') === '1') {
+        echo '<section><div class="wrap"><div class="band"><h2 style="color:#fff">Android companion app</h2><p>Calls and recordings sync to the right lead automatically. Team members log in to download the app.</p>'
+            . '<a class="btn alt" href="' . esc_url($login) . '">Log in to get the app</a></div></div></section>';
+    }
+    echo '</main><footer><div class="wrap">' . esc_html($name) . ' · Secure, role-based access. Recordings are stored privately.'
+        . (is_email($s['landing_email'] ?? '') ? ' · <a href="mailto:' . esc_attr($s['landing_email']) . '">' . esc_html($s['landing_email']) . '</a>' : '') . '</div></footer></body></html>';
+}
 function mycrms_login_page(): void {
     if (is_user_logged_in() && mycrms_can_use()) { mycrms_redirect(''); }
     mycrms_head('Login');
     echo '<div class="login-wrap"><div class="login-card"><div class="logo center">' . mycrms_logo_html() . ' ' . esc_html(mycrms_app_name()) . '</div>';
-    echo '<p class="muted center">Real Estate CRM — team login</p>';
+    echo '<p class="muted center">' . esc_html(trim((string) (mycrms_settings()['landing_tagline'] ?? '')) ?: 'Real Estate CRM — team login') . '</p>';
     mycrms_render_flash();
     echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
     echo '<input type="hidden" name="action" value="mycrms_login">';
@@ -1020,7 +1105,8 @@ function mycrms_login_page(): void {
     echo '<label>Password<input type="password" name="pwd" required autocomplete="current-password"></label>';
     echo '<label class="check"><input type="checkbox" name="remember" value="1"> Remember me</label>';
     echo '<button class="btn btn-block" type="submit">Login to CRM</button></form>';
-    echo '<p class="muted center"><a href="' . esc_url(wp_lostpassword_url(mycrms_url('login'))) . '">Forgot password?</a></p></div></div>';
+    echo '<p class="muted center"><a href="' . esc_url(wp_lostpassword_url(mycrms_url('login'))) . '">Forgot password?</a></p>'
+        . '<p class="muted center">Team members can download the Android app from <strong>Mobile App</strong> after logging in.</p></div></div>';
     mycrms_foot();
 }
 add_action('admin_post_nopriv_mycrms_login', 'mycrms_handle_login');
@@ -1348,6 +1434,7 @@ function mycrms_render_my_progress(): void {
     echo '</section>';
 }
 function mycrms_render_leaderboard(): void {
+    if (mycrms_level() === 5) { return; } // channel partners never see staff performance
     $month = current_time('Y-m');
     $users = get_users(['role__in'=>['crm_owner','crm_manager','crm_team_leader','crm_sales','administrator'],'orderby'=>'display_name']);
     if (mycrms_level() === 3) {
@@ -1703,12 +1790,12 @@ function mycrms_page_dashboard(): void {
     echo '</section></div>'; mycrms_dashboard_charts(); echo '<div class="grid-2">'; mycrms_render_my_progress(); mycrms_render_leaderboard(); echo '</div><section class="card"><h2>Recent Activity</h2>';
     [$w2, $a2] = mycrms_scope_where('l');
     $sql = 'SELECT a.*, l.name lead_name FROM ' . mycrms_table('activities') . ' a JOIN ' . mycrms_table('leads')
-        . " l ON l.id=a.lead_id WHERE $w2 ORDER BY a.id DESC LIMIT 12";
+        . " l ON l.id=a.lead_id WHERE $w2" . (mycrms_level() === 5 ? " AND a.type IN ('create','stage','assign')" : '') . " ORDER BY a.id DESC LIMIT 12";
     $acts = $wpdb->get_results($a2 ? $wpdb->prepare($sql, $a2) : $sql);
     if (!$acts) { echo '<p class="muted">No activity yet.</p>'; }
     foreach ($acts as $a) {
         echo '<div class="list-row"><div><strong>' . esc_html($a->title) . '</strong> — <a href="' . esc_url(mycrms_url('leads/' . $a->lead_id)) . '">' . esc_html($a->lead_name) . '</a>';
-        echo '<small class="muted">' . esc_html(mycrms_dt($a->created_at)) . ' · ' . esc_html(mycrms_user_name((int) $a->user_id)) . '</small></div></div>';
+        echo '<small class="muted">' . esc_html(mycrms_dt($a->created_at)) . (mycrms_level() === 5 ? '' : ' · ' . esc_html(mycrms_user_name((int) $a->user_id))) . '</small></div></div>';
     }
     echo '</section>';
 }
@@ -1740,7 +1827,7 @@ function mycrms_page_leads(): void {
     $total_leads = (int) $wpdb->get_var($args ? $wpdb->prepare($count_sql, $args) : $count_sql);
     $pages = max(1, (int) ceil($total_leads / $per_page));
     $paged = min($paged, $pages);
-    $order = ['newest'=>'id DESC','oldest'=>'id ASC','name'=>'name ASC','followup'=>'next_followup_at IS NULL, next_followup_at ASC'][$sort] ?? 'id DESC';
+    $order = ['newest'=>'id DESC','oldest'=>'id ASC','name'=>'name ASC, id DESC','followup'=>'next_followup_at IS NULL, next_followup_at ASC, id DESC'][$sort] ?? 'id DESC';
     $sql = 'SELECT * FROM ' . mycrms_table('leads') . ' WHERE ' . $where_sql . ' ORDER BY ' . $order . ' LIMIT %d OFFSET %d';
     $leads = $wpdb->get_results($wpdb->prepare($sql, array_merge($args, [$per_page, ($paged - 1) * $per_page])));
     echo '<div class="page-head"><h1>Leads <small class="muted">(' . $total_leads . ')</small></h1><div>';
@@ -1793,7 +1880,7 @@ function mycrms_page_leads(): void {
     echo '</tbody></table></div>';
     if ($can_bulk) { echo '</form>'; }
     if ($pages > 1) {
-        $base_args = array_filter(['s'=>$s,'stage'=>$stage,'source'=>$source,'assigned'=>$assigned ?: null,'city'=>$city,'created'=>$created]);
+        $base_args = array_filter(['q'=>$s,'stage'=>$stage,'source'=>$source,'assigned'=>$assigned ?: null,'city'=>$city,'created'=>$created,'tag'=>$tag_filter,'sort'=>$sort !== 'newest' ? $sort : '']);
         echo '<nav class="pagination" aria-label="Leads pages">';
         if ($paged > 1) { echo '<a class="btn btn-ghost btn-small" href="' . esc_url(mycrms_url('leads', array_merge($base_args, ['paged'=>$paged - 1]))) . '">Previous</a>'; }
         echo '<span>Page ' . $paged . ' of ' . $pages . '</span>';
@@ -2044,7 +2131,7 @@ function mycrms_page_pipeline(): void {
     echo '<div class="page-head"><div><h1>Pipeline</h1><p class="muted">Drag a card or use its stage menu. Showing up to '
         . $per_stage . ' newest cards per stage; column counts show the full filtered total (' . $total . ').</p></div></div>';
     echo '<form class="filters card" method="get" action="' . esc_url(mycrms_url('pipeline')) . '">';
-    echo '<input type="search" name="s" placeholder="Search pipeline" value="' . esc_attr($search) . '">';
+    echo '<input type="search" name="s" aria-label="Search pipeline" placeholder="Search pipeline" value="' . esc_attr($search) . '">';
     if (mycrms_level() <= 3) {
         $opts = []; foreach (mycrms_assignable_users() as $u) { $opts[$u->ID] = $u->display_name . ' (' . mycrms_designation_label($u->ID) . ')'; }
         mycrms_select('assigned', $opts, (string) $assigned, 'All Users');
@@ -2381,7 +2468,7 @@ function mycrms_property_share_btn($p): string {
 }
 function mycrms_page_properties(): void {
     global $wpdb;
-    $s = mycrms_request_text($_GET, 'q'); $status = mycrms_request_key($_GET, 'status', '');
+    $s = mycrms_request_text($_GET, 's') ?: mycrms_request_text($_GET, 'q'); $status = mycrms_request_key($_GET, 'status', '');
     $conds = ['1=1']; $args = [];
     if ($s !== '') { $like = '%' . $wpdb->esc_like($s) . '%'; $conds[] = '(title LIKE %s OR location LIKE %s OR city LIKE %s OR project_name LIKE %s)'; array_push($args, $like, $like, $like, $like); }
     if (in_array($status, ['available','sold','rented'], true)) { $conds[] = 'status=%s'; $args[] = $status; }
@@ -2390,7 +2477,7 @@ function mycrms_page_properties(): void {
     echo '<div class="page-head"><h1>Properties</h1>';
     if (mycrms_level() <= 2) { echo '<a class="btn" href="' . esc_url(mycrms_url('properties/new')) . '">+ Add Property / Unit</a>'; }
     echo '</div><form class="filters card" method="get" action="' . esc_url(mycrms_url('properties')) . '">';
-    echo '<input type="search" name="s" placeholder="Search title / location / project" value="' . esc_attr($s) . '">';
+    echo '<input type="search" name="s" aria-label="Search properties" placeholder="Search title / location / project" value="' . esc_attr($s) . '">';
     mycrms_select('status', ['available'=>'Available','sold'=>'Sold','rented'=>'Rented'], $status, 'All Status');
     echo '<button class="btn" type="submit">Filter</button></form>';
     if (mycrms_level() <= 2) {
@@ -2579,7 +2666,7 @@ function mycrms_page_reports(): void {
     // Target achievement for the month containing the report start date.
     $month = substr($from, 0, 7);
     $users = get_users(['role__in'=>['crm_owner','crm_manager','crm_team_leader','crm_sales','administrator'],'orderby'=>'display_name']);
-    if (mycrms_level() === 3) { $users = array_values(array_filter($users, fn($u) => mycrms_team_id($u->ID) === mycrms_team_id())); }
+    if (mycrms_level() === 3) { $users = array_values(array_filter($users, fn($u) => mycrms_team_id() > 0 && mycrms_team_id($u->ID) === mycrms_team_id())); }
     if (mycrms_level() === 4) { $users = array_values(array_filter($users, fn($u) => (int) $u->ID === get_current_user_id())); }
     echo '<section class="card"><h2>Target Achievement — ' . esc_html(date_i18n('F Y', strtotime($month . '-01'))) . '</h2>'
         . '<div class="table-wrap"><table class="table"><thead><tr><th>User / Team</th><th>Calls</th><th>Connected</th><th>Visits</th><th>Bookings</th><th>Revenue</th></tr></thead><tbody>';
@@ -2721,6 +2808,15 @@ function mycrms_page_settings(): void {
     echo '<label data-setting-tab="general">Business Type'; mycrms_select('business_type', ['broker'=>'Broker','developer'=>'Developer','both'=>'Both (Broker + Developer)'], $s['business_type']); echo '</label>';
     echo '<label class="check" data-setting-tab="general"><input type="checkbox" name="daily_report_email" value="1"' . checked($s['daily_report_email'], '1', false) . '> Daily email report to Owner/Manager</label>';
 
+    echo '<div class="full settings-section" data-setting-tab="general"><h2>Public Landing Page</h2>'
+        . '<label class="check"><input type="checkbox" name="landing_enabled" value="1"' . checked($s['landing_enabled'] ?? '0', '1', false) . '> Show a public landing page at the site home (visitors see it; logged-in team members go straight to the CRM)</label>'
+        . '<small class="muted">Off by default. Turning it on replaces your site home page for visitors. Add <code>?nolanding=1</code> to the home URL to see the normal home page.</small>'
+        . '<label>Headline<input name="landing_headline" maxlength="120" value="' . esc_attr($s['landing_headline'] ?? '') . '"></label>'
+        . '<label>Tagline<input name="landing_tagline" maxlength="220" value="' . esc_attr($s['landing_tagline'] ?? '') . '"></label>'
+        . '<label>Demo WhatsApp number<input name="landing_whatsapp" maxlength="20" placeholder="919876543210" value="' . esc_attr($s['landing_whatsapp'] ?? '') . '"></label>'
+        . '<label>Contact email<input type="email" name="landing_email" maxlength="120" value="' . esc_attr($s['landing_email'] ?? '') . '"></label>'
+        . '<label class="check"><input type="checkbox" name="landing_show_app" value="1"' . checked($s['landing_show_app'] ?? '1', '1', false) . '> Show the Android app section</label>'
+        . '<label class="check"><input type="checkbox" name="landing_noindex" value="1"' . checked($s['landing_noindex'] ?? '0', '1', false) . '> Hide from search engines (noindex)</label></div>';
     echo '<label class="full" data-setting-tab="webhooks">Automation webhook allow-list<input name="webhook_allowlist" maxlength="500" placeholder="hooks.zapier.com, example.com" value="' . esc_attr((string) get_option('mycrm_webhook_allowlist','')) . '"><small>Hosts the automation "Send webhook" step may call (https only, comma separated). Empty = webhooks are blocked.</small></label>';
     echo '<div class="full settings-section" id="settings-whatsapp" data-setting-tab="whatsapp"><h2>WhatsApp</h2>';
     echo '<p><span class="badge ' . ($connected ? 'status-available' : 'stage-attempted') . '">'
@@ -2785,7 +2881,12 @@ function mycrms_page_settings(): void {
     echo '<form class="card" data-setting-tab="webhooks" method="post" action="' . esc_url(admin_url('admin-post.php')) . '" onsubmit="return confirm(\'Generate a new webhook key? The old key will stop working.\')">';
     echo '<input type="hidden" name="action" value="mycrms_regen_webhook">'; wp_nonce_field('mycrms_regen_webhook');
     echo '<h2>Lead Webhook Key</h2><p class="muted">Rotate the key if it may have been exposed. Update every portal after rotation.</p>';
-    echo '<button class="btn btn-ghost" type="submit">Regenerate Webhook Key</button></form></div>';
+    echo '<button class="btn btn-ghost" type="submit">Regenerate Webhook Key</button></form>';
+    echo '<form class="card" data-setting-tab="callapp" method="post" action="' . esc_url(admin_url('admin-post.php')) . '">'
+        . '<input type="hidden" name="action" value="mycrms_apk_from_github">';
+    wp_nonce_field('mycrms_apk_from_github');
+    echo '<h2>Get the latest APK from GitHub</h2><p class="muted">Downloads the newest <code>mycrm-call-app.apk</code> from your GitHub Releases (repository set under Settings → Advanced) and stores it on this server. Your team then downloads it from the Mobile App page. Use this after every new app release.</p>'
+        . '<button class="btn btn-ghost" type="submit">Fetch latest APK</button></form></div>';
 
     $audit = $wpdb->get_results('SELECT * FROM ' . mycrms_table('audit_logs') . ' ORDER BY id DESC LIMIT 20');
     echo '<section class="card" data-setting-tab="advanced"><h2>Recent Audit Log</h2>';
@@ -2814,18 +2915,19 @@ add_action('admin_post_mycrms_save_lead', function () {
     $id = (int) ($_POST['lead_id'] ?? 0);
     $existing = $id ? mycrms_get_lead($id) : null;
     if ($id && (!$existing || !mycrms_can_edit_lead($existing))) { wp_die('Cannot edit that lead.'); }
+    $form_back = $id ? 'leads/' . $id . '/edit' : 'leads/new';
     $name = substr(mycrms_request_text($_POST, 'name'), 0, 190);
     $phone = substr(mycrms_request_text($_POST, 'phone'), 0, 32);
     $phone_digits = preg_replace('/\D+/', '', $phone);
     $email_input = mycrms_request_email($_POST, 'email');
     if ($name === '' || strlen($phone_digits) < 7 || strlen($phone_digits) > 15) {
-        mycrms_back('leads/new', 'Enter a name and a valid phone number (7–15 digits).', true);
+        mycrms_back($form_back, 'Enter a name and a valid phone number (7–15 digits).', true);
     }
-    if (!empty($_POST['email']) && !is_email($email_input)) { mycrms_back('leads/new', 'Enter a valid email address.', true); }
+    if (!empty($_POST['email']) && !is_email($email_input)) { mycrms_back($form_back, 'Enter a valid email address.', true); }
     $budget_min = max(0, (float) ($_POST['budget_min'] ?? 0));
     $budget_max = max(0, (float) ($_POST['budget_max'] ?? 0));
     if ($budget_min > 0 && $budget_max > 0 && $budget_min > $budget_max) {
-        mycrms_back('leads/new', 'Minimum budget cannot be greater than maximum budget.', true);
+        mycrms_back($form_back, 'Minimum budget cannot be greater than maximum budget.', true);
     }
     $dup = mycrms_find_duplicate($phone, $id);
     if ($dup) {
@@ -2956,6 +3058,12 @@ function mycrms_apply_stage($lead, string $stage, string $reason, ?string $follo
     if ($stage === $lead->stage) { return 'Lead is already in that stage.'; }
     $err = mycrms_validate_stage($stage, $reason, $followup, $visit);
     if ($err) { return $err; }
+    if ($stage === 'site_visit_scheduled' && strtotime((string) $visit) < current_time('timestamp') - 3600) {
+        return 'Site visit date must be in the future. Pick a new date and time.';
+    }
+    if ($stage === 'site_visit_done' && $lead->stage !== 'site_visit_scheduled' && empty($lead->site_visit_at)) {
+        return 'Schedule the site visit first, then mark it done.';
+    }
     if ($stage === 'booked' && !mycrms_is_caller() && ($deal >= 0 ? $deal : (float) $lead->deal_value) <= 0) {
         return 'Enter the booked deal value (₹) to mark this lead Booked.';
     }
@@ -2993,7 +3101,16 @@ function mycrms_apply_stage($lead, string $stage, string $reason, ?string $follo
             ['event_key'=>'visit_done_' . $lead->id . '_' . current_time('Y-m-d')]);
     }
     $owner = (int) $lead->assigned_to ?: get_current_user_id();
-    if ($stage === 'follow_up' && $followup) { mycrms_create_followup((int) $lead->id, $owner, $followup); }
+    // Rescheduling must not leave the old reminder alive.
+    if (in_array($stage, ['site_visit_scheduled','site_visit_done'], true)) {
+        $wpdb->query($wpdb->prepare('UPDATE ' . mycrms_table('followups') . " SET status='cancelled' WHERE lead_id=%d AND status='pending' AND title LIKE %s AND due_at<>%s",
+            (int) $lead->id, 'Site visit%', $stage === 'site_visit_scheduled' ? (string) $visit : ''));
+    }
+    if ($stage === 'follow_up' && $followup) {
+        $wpdb->query($wpdb->prepare('UPDATE ' . mycrms_table('followups') . " SET status='cancelled' WHERE lead_id=%d AND status='pending' AND title NOT LIKE %s AND due_at<>%s",
+            (int) $lead->id, 'Site visit%', (string) $followup));
+        mycrms_create_followup((int) $lead->id, $owner, $followup);
+    }
     if ($stage === 'site_visit_scheduled' && $visit) { mycrms_create_followup((int) $lead->id, $owner, $visit, 'Site visit — ' . $lead->name); }
     return '';
 }
@@ -3107,7 +3224,8 @@ add_action('admin_post_mycrms_add_note', function () {
     $lead = mycrms_get_lead((int) ($_POST['lead_id'] ?? 0));
     if (!$lead || !mycrms_can_edit_lead($lead)) { wp_die('Cannot edit that lead.'); }
     $note = mycrms_request_textarea($_POST, 'note');
-    if ($note !== '') { mycrms_log_activity((int) $lead->id, 'note', 'Note added', $note); }
+    if ($note === '') { mycrms_notice_redirect('leads/' . $lead->id, 'Write something first. The note was empty.', true); }
+    mycrms_log_activity((int) $lead->id, 'note', 'Note added', $note);
     mycrms_notice_redirect('leads/' . $lead->id, 'Note added.');
 });
 add_action('admin_post_mycrms_complete_followup', function () {
@@ -3117,7 +3235,11 @@ add_action('admin_post_mycrms_complete_followup', function () {
     if (!$f) { mycrms_notice_redirect('follow-ups', 'Follow-up not found.', true); }
     $lead = mycrms_get_lead((int) $f->lead_id);
     if (!$lead || !mycrms_can_edit_lead($lead)) { wp_die('Cannot edit that follow-up.'); }
+    if ($f->status === 'done') { mycrms_back('follow-ups', 'Follow-up already done.'); }
     $wpdb->update(mycrms_table('followups'), ['status'=>'done','completed_at'=>mycrms_now()], ['id'=>$f->id]);
+    // Keep the lead's "next follow-up" in step: next pending one, or none (so it stops showing as overdue).
+    $next = $wpdb->get_var($wpdb->prepare('SELECT MIN(due_at) FROM ' . mycrms_table('followups') . " WHERE lead_id=%d AND status='pending'", (int) $f->lead_id));
+    $wpdb->update(mycrms_table('leads'), ['next_followup_at'=>$next ?: null], ['id'=>(int) $f->lead_id]);
     mycrms_log_activity((int) $f->lead_id, 'followup', 'Follow-up completed: ' . $f->title);
     mycrms_back('follow-ups', 'Follow-up marked done.');
 });
@@ -3394,8 +3516,16 @@ add_action('admin_post_mycrms_save_settings', function () {
     $s['app_name'] = $app_name !== '' ? $app_name : 'MyCRM';
     foreach (['whatsapp_template','whatsapp_welcome_template','whatsapp_followup_template',
         'whatsapp_site_visit_template','whatsapp_property_template'] as $key) {
-        $s[$key] = substr(sanitize_textarea_field(wp_unslash($_POST[$key] ?? '')), 0, 1000);
+        $tpl = substr(sanitize_textarea_field(wp_unslash($_POST[$key] ?? '')), 0, 1000);
+        if ($tpl !== '') { $s[$key] = $tpl; } // a blank template would send empty WhatsApp messages: keep the old one
     }
+    $s['landing_enabled'] = !empty($_POST['landing_enabled']) ? '1' : '0';
+    $s['landing_show_app'] = !empty($_POST['landing_show_app']) ? '1' : '0';
+    $s['landing_noindex'] = !empty($_POST['landing_noindex']) ? '1' : '0';
+    $hl = substr(mycrms_request_text($_POST, 'landing_headline'), 0, 120); if ($hl !== '') { $s['landing_headline'] = $hl; }
+    $tg = substr(mycrms_request_text($_POST, 'landing_tagline'), 0, 220); if ($tg !== '') { $s['landing_tagline'] = $tg; }
+    $s['landing_whatsapp'] = substr(preg_replace('/\D+/', '', mycrms_request_text($_POST, 'landing_whatsapp')), 0, 15);
+    $le = mycrms_request_email($_POST, 'landing_email'); $s['landing_email'] = is_email($le) ? $le : '';
     if (isset($_POST['webhook_allowlist'])) {
         $hosts = array_filter(array_map(fn($h) => preg_replace('/[^a-z0-9.\-]/', '', strtolower(trim($h))), explode(',', (string) wp_unslash($_POST['webhook_allowlist']))));
         update_option('mycrm_webhook_allowlist', implode(',', array_slice(array_unique($hosts), 0, 20)), false);
@@ -3406,7 +3536,7 @@ add_action('admin_post_mycrms_save_settings', function () {
     $s['whatsapp_template_name'] = mycrms_request_key($_POST, 'whatsapp_template_name', 'hello_world') ?: 'hello_world';
     $s['whatsapp_template_language'] = preg_replace('/[^A-Za-z_]/', '', mycrms_request_text($_POST, 'whatsapp_template_language', 'en_US')) ?: 'en_US';
     if (!empty($_POST['clear_whatsapp_secrets'])) {
-        $s['whatsapp_access_token'] = ''; $s['whatsapp_app_secret'] = '';
+        $s['whatsapp_access_token'] = ''; $s['whatsapp_app_secret'] = ''; $s['whatsapp_verify_token'] = '';
         $s['whatsapp_connection_status'] = 'not_connected'; $s['whatsapp_display_number'] = '';
     }
     foreach (['whatsapp_access_token','whatsapp_app_secret','whatsapp_verify_token'] as $key) {
@@ -3424,11 +3554,12 @@ add_action('admin_post_mycrms_save_settings', function () {
     $s['recording_path'] = preg_match('#^/[A-Za-z0-9 _./()\-]{1,198}$#', $rpath) && !str_contains($rpath, '..') ? $rpath : '/storage/emulated/0/Recordings/Call';
     $apk = esc_url_raw(trim(mycrms_request_text($_POST, 'apk_url')));
     $s['apk_url'] = str_starts_with($apk, 'https://') ? $apk : '';
+    $apk_error = '';
     if (!empty($_POST['remove_apk'])) { mycrms_apk_remove(); $s['apk_meta'] = []; mycrms_audit('apk_removed', 'settings', 0); }
     if (!empty($_FILES['apk_file']['name']) && (int) ($_FILES['apk_file']['error'] ?? 4) !== UPLOAD_ERR_NO_FILE) {
         $res = mycrms_apk_store($_FILES['apk_file']);
-        if (is_wp_error($res)) { mycrms_notice_redirect('settings', $res->get_error_message(), true); }
-        $s['apk_meta'] = $res; mycrms_audit('apk_uploaded', 'settings', 0, $res['sha256']);
+        if (is_wp_error($res)) { $apk_error = $res->get_error_message(); } // keep saving the other fields, report after
+        else { $s['apk_meta'] = $res; mycrms_audit('apk_uploaded', 'settings', 0, $res['sha256']); }
     }
     $s['daily_report_email'] = !empty($_POST['daily_report_email']) ? '1' : '0';
     $manifest_url = esc_url_raw(mycrms_request_text($_POST, 'update_manifest_url'));
@@ -3455,7 +3586,35 @@ add_action('admin_post_mycrms_save_settings', function () {
         }
     }
     mycrms_audit('settings_updated', 'settings', 0, 'Business type: ' . $s['business_type']);
+    if ($apk_error !== '') { mycrms_notice_redirect('settings', 'Other settings were saved, but the APK upload failed: ' . $apk_error, true); }
     mycrms_notice_redirect('settings', 'Settings saved.');
+});
+add_action('admin_post_mycrms_apk_from_github', function () {
+    mycrms_check_nonce('mycrms_apk_from_github');
+    if (mycrms_level() !== 1) { wp_die('Settings are available to the Owner only.'); }
+    try {
+        $repo = trim((string) (mycrms_settings()['github_repo'] ?? 'DevlopersField/mycro'));
+        $res = wp_remote_get('https://api.github.com/repos/' . $repo . '/releases?per_page=15', ['timeout'=>8,'headers'=>mycrms_github_headers()]);
+        if (is_wp_error($res) || (int) wp_remote_retrieve_response_code($res) !== 200) { mycrms_notice_redirect('settings', 'Could not reach GitHub releases. Try again in a minute.', true); }
+        $url = ''; $tag = '';
+        foreach ((array) json_decode((string) wp_remote_retrieve_body($res), true) as $rel) {
+            if (!empty($rel['draft']) || !empty($rel['prerelease'])) { continue; }
+            foreach ((array) ($rel['assets'] ?? []) as $a) {
+                if (($a['name'] ?? '') === 'mycrm-call-app.apk' && str_starts_with((string) ($a['browser_download_url'] ?? ''), 'https://github.com/')) { $url = $a['browser_download_url']; $tag = (string) ($rel['tag_name'] ?? ''); break 2; }
+            }
+        }
+        if ($url === '') { mycrms_notice_redirect('settings', 'No release has a mycrm-call-app.apk file yet. Push a tag like app-v1.0.0 so GitHub builds and attaches it.', true); }
+        if (!function_exists('wp_tempnam')) { require_once ABSPATH . 'wp-admin/includes/file.php'; }
+        $tmp = wp_tempnam('mycrm-apk');
+        $dl = wp_safe_remote_get($url, ['timeout'=>60,'stream'=>true,'filename'=>$tmp,'redirection'=>5,'limit_response_size'=>150 * MB_IN_BYTES,'headers'=>['User-Agent'=>'MyCRM-Updater']]);
+        if (is_wp_error($dl) || (int) wp_remote_retrieve_response_code($dl) !== 200) { @unlink($tmp); mycrms_notice_redirect('settings', 'APK download from GitHub failed.', true); }
+        $stored = mycrms_apk_store(['name'=>'mycrm-call-app.apk','tmp_name'=>$tmp,'size'=>(int) filesize($tmp),'error'=>0], true);
+        if (is_wp_error($stored)) { @unlink($tmp); mycrms_notice_redirect('settings', $stored->get_error_message(), true); }
+        $stored['source'] = $tag;
+        $st = mycrms_settings(); $st['apk_meta'] = $stored; update_option('mycrm_settings', $st);
+        mycrms_audit('apk_fetched_from_github', 'settings', 0, $tag . ' ' . $stored['sha256']);
+        mycrms_notice_redirect('settings', 'APK ' . $tag . ' is now on this server. Team members can download it from Mobile App.');
+    } catch (Throwable $e) { mycrms_notice_redirect('settings', 'APK fetch failed safely.', true); }
 });
 add_action('admin_post_mycrms_regen_webhook', function () {
     mycrms_check_nonce('mycrms_regen_webhook');
@@ -3655,7 +3814,7 @@ add_action('admin_post_mycrms_export_reports', function () {
     $month = substr($from, 0, 7);
     $rows[] = []; $rows[] = ['Target Achievement', $month];
     $users = get_users(['role__in'=>['crm_owner','crm_manager','crm_team_leader','crm_sales','administrator']]);
-    if (mycrms_level() === 3) { $users = array_filter($users, fn($u) => mycrms_team_id($u->ID) === mycrms_team_id()); }
+    if (mycrms_level() === 3) { $users = array_filter($users, fn($u) => mycrms_team_id() > 0 && mycrms_team_id($u->ID) === mycrms_team_id()); }
     if (mycrms_level() === 4) { $users = array_filter($users, fn($u) => (int) $u->ID === get_current_user_id()); }
     foreach ($users as $u) {
         $a = mycrms_achievement((int) $u->ID, $month); $t = mycrms_target_row((int) $u->ID, 0, $month);
@@ -3835,7 +3994,7 @@ function mycrms_page_automations(array $parts): void {
     }
     echo '</tbody></table></div></section>';
     // Smart lists + routing report + device pairing summary
-    $smart = $wpdb->get_results('SELECT * FROM ' . mycrms_table('smart_lists') . ' ORDER BY id DESC LIMIT 20');
+    $smart = mycrms_level() <= 2 ? $wpdb->get_results('SELECT * FROM ' . mycrms_table('smart_lists') . ' ORDER BY id DESC LIMIT 20') : [];
     echo '<div class="grid-2"><section class="card"><h2>Smart Lists</h2>';
     if (!$smart) { echo '<p class="muted">Save lead filters as a smart list from the Leads screen filters below.</p>'; }
     foreach ($smart as $list) {
@@ -3853,8 +4012,8 @@ function mycrms_page_automations(array $parts): void {
             . '<button class="btn" type="submit">Save Smart List</button></form>';
     }
     echo '</section><section class="card"><h2>Routing Report</h2>';
-    $routing = $wpdb->get_results("SELECT title, COUNT(*) c FROM " . mycrms_table('activities')
-        . " WHERE title LIKE 'Routed by workflow%' GROUP BY title ORDER BY c DESC LIMIT 10");
+    $routing = mycrms_level() <= 2 ? $wpdb->get_results("SELECT title, COUNT(*) c FROM " . mycrms_table('activities')
+        . " WHERE title LIKE 'Routed by workflow%' GROUP BY title ORDER BY c DESC LIMIT 10") : [];
     if (!$routing) { echo '<p class="muted">No automation routing yet. Activate Instant Assignment Routing and create a test lead.</p>'; }
     foreach ($routing as $row) {
         echo '<div class="list-row"><div>' . esc_html($row->title) . '</div><strong>' . (int) $row->c . '</strong></div>';
@@ -4137,6 +4296,16 @@ function mycrms_graph_decode($json): array {
 }
 function mycrms_validate_graph(array $graph): array {
     $errors = [];
+    // Strict shape checks first: malformed JSON must produce an error message, never a PHP TypeError.
+    if (!is_array($graph['trigger'] ?? null) || !is_string($graph['trigger']['type'] ?? '')) { return ['Invalid trigger.']; }
+    if (!is_array($graph['nodes'] ?? [])) { return ['Nodes must be a list.']; }
+    foreach ($graph['nodes'] ?? [] as $chk) {
+        if (!is_array($chk) || !is_string($chk['id'] ?? '') || !is_string($chk['type'] ?? '')) { return ['Every step needs a text id and a type.']; }
+        foreach (['next','yes','no','timeout_next'] as $e) { if (isset($chk[$e]) && !is_string($chk[$e])) { return ['Step connections must be step ids.']; } }
+        if (isset($chk['cases']) && !is_array($chk['cases'])) { return ['Switch cases must be a list.']; }
+        if (isset($chk['cases'])) { foreach ($chk['cases'] as $c) { if (!is_string($c)) { return ['Switch case targets must be step ids.']; } } }
+        if (($chk['type'] ?? '') !== sanitize_key((string) ($chk['type'] ?? ''))) { return ['Invalid step type: ' . substr((string) $chk['type'], 0, 40)]; }
+    }
     if (($graph['version'] ?? 0) !== 1) { $errors[] = 'Graph version must be 1.'; }
     $trigger = $graph['trigger']['type'] ?? '';
     if (!in_array($trigger, mycrms_node_registry()['triggers'], true)) { $errors[] = 'Invalid trigger type.'; }
@@ -4144,7 +4313,7 @@ function mycrms_validate_graph(array $graph): array {
     if (!is_array($nodes) || !$nodes) { $errors[] = 'Add at least one node.'; }
     if (count($nodes) > 100) { $errors[] = 'Maximum 100 nodes per workflow.'; }
     $ids = []; $types = [];
-    $allowed = array_merge(...array_values(mycrms_node_registry()));
+    $allowed = array_merge(...array_values(array_diff_key(mycrms_node_registry(), ['triggers'=>1]))); // triggers are not steps
     foreach ($nodes as $node) {
         $id = sanitize_key((string) ($node['id'] ?? ''));
         $type = sanitize_key((string) ($node['type'] ?? ''));
@@ -4449,7 +4618,8 @@ function mycrms_execute_run(int $run_id): void {
     $graph = mycrms_graph_decode($workflow->graph_json);
     $nodes = []; foreach ((array) $graph['nodes'] as $node) { $nodes[$node['id']] = $node; }
     $context = json_decode((string) $run->context_json, true) ?: [];
-    $current = $run->current_node ?: ($graph['nodes'][0]['id'] ?? '');
+    // A run that already did steps and has no next node is finished; never restart it from the first node.
+    $current = $run->current_node !== '' ? (string) $run->current_node : ((int) $run->step_count > 0 ? '' : ($graph['nodes'][0]['id'] ?? ''));
     $steps = (int) $run->step_count;
     $started = strtotime($run->started_at);
     if ($steps >= 50 || $started < current_time('timestamp') - 90 * DAY_IN_SECONDS) {
@@ -4674,9 +4844,10 @@ add_action('mycrms_event', function (string $event, int $lead_id, array $context
         foreach ((array) ($graph['nodes'] ?? []) as $node) {
             if ($node['id'] === $run->current_node) { $next = (string) ($node['next'] ?? ''); }
         }
-        $wpdb->update(mycrms_table('workflow_runs'),
-            ['status'=>'running','current_node'=>$next,'wait_event'=>'','updated_at'=>mycrms_now()],['id'=>$run->id]);
-        mycrms_execute_run((int) $run->id);
+        $claimed = $wpdb->query($wpdb->prepare('UPDATE ' . mycrms_table('workflow_runs')
+            . " SET status='running', current_node=%s, wait_event='', updated_at=%s WHERE id=%d AND status='waiting_event'",
+            $next, mycrms_now(), (int) $run->id));
+        if ($claimed) { mycrms_execute_run((int) $run->id); }
     }
     // Goal exit for active runs.
     $lead = mycrms_get_lead($lead_id);
@@ -4705,9 +4876,14 @@ add_action('mycrms_automation_tick', function (): void {
     global $wpdb;
     $due = $wpdb->get_results($wpdb->prepare('SELECT id FROM ' . mycrms_table('workflow_runs')
         . " WHERE status='waiting' AND next_run_at<=%s ORDER BY next_run_at LIMIT 50",mycrms_now()));
+    // Recover runs left 'running' by a fatal or timeout (older than 10 minutes) so they are not blocked forever.
+    $wpdb->query($wpdb->prepare('UPDATE ' . mycrms_table('workflow_runs')
+        . " SET status='waiting', next_run_at=%s WHERE status='running' AND updated_at<%s", mycrms_now(), date('Y-m-d H:i:s', current_time('timestamp') - 600)));
     foreach ($due as $row) {
-        $wpdb->update(mycrms_table('workflow_runs'),['status'=>'running','updated_at'=>mycrms_now()],['id'=>$row->id]);
-        mycrms_execute_run((int) $row->id);
+        // Atomic claim: if another tick already took it, skip (prevents double execution).
+        $claimed = $wpdb->query($wpdb->prepare('UPDATE ' . mycrms_table('workflow_runs')
+            . " SET status='running', updated_at=%s WHERE id=%d AND status='waiting'", mycrms_now(), (int) $row->id));
+        if ($claimed) { mycrms_execute_run((int) $row->id); }
     }
     $timed_out = $wpdb->get_results($wpdb->prepare('SELECT * FROM ' . mycrms_table('workflow_runs')
         . " WHERE status='waiting_event' AND timeout_at<=%s LIMIT 50",mycrms_now()));
@@ -4717,8 +4893,10 @@ add_action('mycrms_automation_tick', function (): void {
         foreach ((array) ($graph['nodes'] ?? []) as $node) {
             if ($node['id'] === $run->current_node) { $next = (string) ($node['timeout_next'] ?? $node['next'] ?? ''); }
         }
-        $wpdb->update(mycrms_table('workflow_runs'),
-            ['status'=>'running','current_node'=>$next,'wait_event'=>'','updated_at'=>mycrms_now()],['id'=>$run->id]);
+        $claimed = $wpdb->query($wpdb->prepare('UPDATE ' . mycrms_table('workflow_runs')
+            . " SET status='running', current_node=%s, wait_event='', updated_at=%s WHERE id=%d AND status='waiting_event'",
+            $next, mycrms_now(), (int) $run->id));
+        if (!$claimed) { continue; }
         mycrms_step_log((int) $run->id,$run->current_node,'wait_event','timeout');
         mycrms_execute_run((int) $run->id);
     }
@@ -4951,7 +5129,7 @@ add_action('rest_api_init', function () {
         'callback'=>function () {
             return ['status'=>'ok','upload_endpoint'=>rest_url('mycrm/v1/devices/recordings/upload'),
                 'method'=>'POST multipart/form-data: file, call_id (or phone + called_at)',
-                'max_bytes'=>25 * MB_IN_BYTES,'allowed_types'=>mycrms_recording_exts()];
+                'max_bytes'=>mycrms_max_upload(),'allowed_types'=>mycrms_recording_exts()];
         }]);
     register_rest_route('mycrm/v1','/devices/recordings/upload',[
         'methods'=>'POST','permission_callback'=>$device_auth,
@@ -4961,6 +5139,9 @@ add_action('rest_api_init', function () {
                 return new WP_REST_Response(['status'=>'error','message'=>'Upload rate limit reached.'],429);
             }
             $device_id = (int) $req->get_param('_device_id');
+            if (empty($_FILES['file']) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) { // body dropped by PHP upload/post size limit
+                return new WP_REST_Response(['status'=>'error','code'=>'too_large','message'=>'Recording is larger than this server allows (' . size_format(mycrms_max_upload()) . '). Raise upload_max_filesize and post_max_size in PHP.','max_bytes'=>mycrms_max_upload()],413);
+            }
             $call_id = (int) $req->get_param('call_id');
             $call = null;
             if ($call_id) {
@@ -5363,18 +5544,19 @@ add_action('admin_post_mycrms_calendar_ics', function () {
         if (!is_user_logged_in() || !mycrms_can_use()) { wp_die('Login required.', '', 403); }
         global $wpdb;
         [$sw, $sp] = mycrms_scope_where('l');
-        $rows = $wpdb->get_results($wpdb->prepare('SELECT f.id,f.title,f.due_at,l.name FROM ' . mycrms_table('followups') . ' f JOIN ' . mycrms_table('leads') . " l ON l.id=f.lead_id WHERE f.status='pending' AND $sw ORDER BY f.due_at LIMIT 500", $sp));
+        $rows = $wpdb->get_results($wpdb->prepare('SELECT f.id,f.title,f.due_at,l.name FROM ' . mycrms_table('followups') . ' f JOIN ' . mycrms_table('leads') . " l ON l.id=f.lead_id WHERE f.status='pending' AND f.title NOT LIKE 'Site visit%' AND $sw ORDER BY f.due_at LIMIT 500", $sp));
         $visits = $wpdb->get_results($wpdb->prepare('SELECT l.id,l.name,l.site_visit_at FROM ' . mycrms_table('leads') . " l WHERE l.site_visit_at >= %s AND $sw ORDER BY l.site_visit_at LIMIT 500", array_merge([current_time('Y-m-d 00:00:00')], $sp)));
         nocache_headers();
         header('Content-Type: text/calendar; charset=utf-8');
         header('Content-Disposition: attachment; filename="mycrm-calendar.ics"');
+        $utc = fn($t) => (new DateTimeImmutable((string) $t, wp_timezone()))->setTimezone(new DateTimeZone('UTC'))->format('Ymd\THis\Z');
         $esc = fn($t) => str_replace(["\\", ';', ',', "\r", "\n"], ["\\\\", '\\;', '\\,', ' ', ' '], (string) $t);
         echo "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//MyCRM//EN\r\n";
         foreach ((array)$visits as $v) {
-            echo "BEGIN:VEVENT\r\nUID:visit-" . (int)$v->id . "@mycrm\r\nDTSTAMP:" . gmdate('Ymd\THis\Z') . "\r\nDTSTART:" . gmdate('Ymd\THis\Z', strtotime($v->site_visit_at)) . "\r\nSUMMARY:" . $esc('Site visit - ' . $v->name) . "\r\nEND:VEVENT\r\n";
+            echo "BEGIN:VEVENT\r\nUID:visit-" . (int)$v->id . "@mycrm\r\nDTSTAMP:" . gmdate('Ymd\THis\Z') . "\r\nDTSTART:" . $utc($v->site_visit_at) . "\r\nSUMMARY:" . $esc('Site visit - ' . $v->name) . "\r\nEND:VEVENT\r\n";
         }
         foreach ((array)$rows as $r) {
-            echo "BEGIN:VEVENT\r\nUID:followup-" . (int)$r->id . "@mycrm\r\nDTSTAMP:" . gmdate('Ymd\THis\Z') . "\r\nDTSTART:" . gmdate('Ymd\THis\Z', strtotime($r->due_at)) . "\r\nSUMMARY:" . $esc($r->title . ' - ' . $r->name) . "\r\nEND:VEVENT\r\n";
+            echo "BEGIN:VEVENT\r\nUID:followup-" . (int)$r->id . "@mycrm\r\nDTSTAMP:" . gmdate('Ymd\THis\Z') . "\r\nDTSTART:" . $utc($r->due_at) . "\r\nSUMMARY:" . $esc($r->title . ' - ' . $r->name) . "\r\nEND:VEVENT\r\n";
         }
         echo "END:VCALENDAR\r\n"; exit;
     } catch (Throwable $e) { error_log('MyCRM ICS failed: ' . $e->getMessage()); wp_die('Calendar export failed safely.'); }
@@ -5392,7 +5574,7 @@ function mycrms_throttle(string $key, int $max, int $window): bool {
 function mycrms_recording_exts(): array { return ['mp3','m4a','wav','ogg','amr','aac','3gp','opus']; }
 function mycrms_device_config(): array {
     $s = mycrms_settings();
-    return ['recording_path'=>$s['recording_path'],'max_upload_bytes'=>25 * MB_IN_BYTES,
+    return ['recording_path'=>$s['recording_path'],'max_upload_bytes'=>mycrms_max_upload(),
         'allowed_types'=>mycrms_recording_exts(),
         'upload_endpoint'=>rest_url('mycrm/v1/devices/recordings/upload'),
         'call_events_endpoint'=>rest_url('mycrm/v1/devices/call-events')];
@@ -5415,7 +5597,7 @@ function mycrms_recording_mimes(): array {
 /** Validate + move an uploaded audio file into private storage and link it to a call. */
 function mycrms_store_recording(int $call_id, array $file) {
     global $wpdb;
-    if ((int) ($file['size'] ?? 0) <= 0 || (int) $file['size'] > 25 * MB_IN_BYTES) {
+    if ((int) ($file['size'] ?? 0) <= 0 || (int) $file['size'] > mycrms_max_upload()) {
         return new WP_Error('mycrms_rec_size','Recording must be between 1 byte and 25 MB.');
     }
     $ext = strtolower(pathinfo(sanitize_file_name((string) ($file['name'] ?? '')), PATHINFO_EXTENSION));
@@ -5614,7 +5796,7 @@ function mycrms_guide_shot(string $file, string $caption): void {
 }
 function mycrms_page_guide(): void {
     $toc = ['start'=>'Quick start','roles'=>'Roles and access','leads'=>'Leads','lead-page'=>'Lead page and stages','pipeline'=>'Pipeline','followups'=>'Follow-ups and calendar',
-        'calls'=>'Calls and reports','call-app'=>'Mobile App','whatsapp'=>'WhatsApp','automations'=>'Automations','settings'=>'Settings and updates','security'=>'Security and privacy','help'=>'Troubleshooting','api'=>'Phone app API (developers)'];
+        'calls'=>'Calls and reports','call-app'=>'Mobile App','apk-publish'=>'Publish the APK (Owner)','landing'=>'Public landing page','whatsapp'=>'WhatsApp','automations'=>'Automations','settings'=>'Settings and updates','security'=>'Security and privacy','help'=>'Troubleshooting','api'=>'Phone app API (developers)'];
     echo '<div class="page-head"><div><h1>Guide</h1><p class="subtitle">How to use ' . esc_html(mycrms_app_name()) . ' — one page, with screenshots.</p></div>'
         . (mycrms_level() === 1 ? '<a class="btn btn-ghost" href="' . esc_url(mycrms_url('settings')) . '">Back to Settings</a>' : '') . '</div>';
     echo '<div class="guide-layout"><nav class="guide-toc" aria-label="Guide sections">';
@@ -5684,6 +5866,16 @@ function mycrms_page_guide(): void {
         . '<h3>Need the APK?</h3><p>The Android source is in the GitHub repo (<code>android-app/</code>). On GitHub open <em>Actions → Build Android APK → Run workflow</em>, download <code>mycrm-call-app-apk</code>, then upload that <code>.apk</code> in <strong>Settings → Mobile App → Upload the APK to this server</strong>. It is stored on this server; team members log in, open Mobile App and press <strong>Download APK</strong> (a file named <code>mycrm-call-app.apk</code>).</p>'
         . '<div class="guide-note">Recording calls may need the other person’s consent under local law. Tell customers calls may be recorded, and respect Do Not Call requests.</div></section>';
 
+    echo '<section class="card" id="apk-publish"><h2>Publish the APK (Owner)</h2>'
+        . '<p>The Android app is built automatically on GitHub and stored on <strong>your</strong> server, so your team only ever downloads from your CRM.</p>'
+        . '<ol><li>On GitHub, create a tag that starts with <code>app-v</code>, for example <code>app-v1.0.1</code>. GitHub builds the app (about 5 minutes) and attaches <code>mycrm-call-app.apk</code> to a Release.</li>'
+        . '<li>In the CRM open <strong>Settings → Mobile App</strong> and press <strong>Fetch latest APK</strong>. The file is checked and stored privately.</li>'
+        . '<li>Team members open <strong>Mobile App</strong> and press <strong>Download APK</strong>. Their phone asks once to allow installs from this source.</li></ol>'
+        . '<p class="muted"><strong>Updating phones:</strong> repeat steps 1 and 2. A phone installs the new version over the old one only if both were signed with the same key. Add the key once as the GitHub secret <code>ANDROID_KEYSTORE_B64</code> (see the app README). Without it, users must uninstall the old app first.</p>'
+        . '<p class="muted"><strong>If a build fails:</strong> open the failed run on GitHub (Actions tab). The error lines are shown as red annotations at the top.</p></section>';
+    echo '<section class="card" id="landing"><h2>Public landing page</h2>'
+        . '<p>Optional. In <strong>Settings → General → Public Landing Page</strong> tick <em>Show a public landing page</em>. Visitors then see a clean page with a Login button at your website home; team members who are already logged in go straight to the CRM.</p>'
+        . '<ul><li>Edit the headline, tagline, demo WhatsApp number and contact email there.</li><li>It is <strong>off by default</strong> because it replaces your normal home page for visitors. To see the normal home page, add <code>?nolanding=1</code> to the address.</li><li>The page shows no customer data, no version numbers and no admin links.</li></ul></section>';
     echo '<section class="card" id="whatsapp"><h2>WhatsApp</h2><p><strong>Click-to-Chat</strong> (works now): the WhatsApp button on a lead opens WhatsApp with your template filled in. Templates and your business number are in Settings → WhatsApp. Placeholders: <code>{name}</code> <code>{property}</code> <code>{business_number}</code>.</p>'
         . '<p><strong>Business API</strong> (optional): add your Meta Phone Number ID, token and template name in Settings → WhatsApp, then press Test Connection. Leads must be <em>Opted in</em> before template messages are sent.</p></section>';
 
@@ -5822,11 +6014,11 @@ function mycrms_apk_info(): ?array {
 }
 function mycrms_apk_remove(): void { $p = mycrms_apk_path(); if (is_file($p) && basename($p) !== 'none.dat') { @unlink($p); } }
 /** Validate and store an uploaded APK. Owner only (caller checks). */
-function mycrms_apk_store(array $file) {
+function mycrms_apk_store(array $file, bool $local = false) {
     if (mycrms_level() !== 1) { return new WP_Error('apk', 'Only the Owner can upload the APK.'); }
     if (!empty($file['error'])) { return new WP_Error('apk', 'APK upload failed (error ' . (int) $file['error'] . '). Check the server upload limit.'); }
     $tmp = (string) ($file['tmp_name'] ?? '');
-    if ($tmp === '' || !is_uploaded_file($tmp)) { return new WP_Error('apk', 'No file received.'); }
+    if ($tmp === '' || (!$local && !is_uploaded_file($tmp))) { return new WP_Error('apk', 'No file received.'); }
     if (strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION)) !== 'apk') { return new WP_Error('apk', 'File must end in .apk.'); }
     if ((int) $file['size'] > 150 * MB_IN_BYTES) { return new WP_Error('apk', 'APK is larger than 150 MB.'); }
     $fh = @fopen($tmp, 'rb'); $magic = $fh ? fread($fh, 4) : ''; if ($fh) { fclose($fh); }
@@ -5839,7 +6031,7 @@ function mycrms_apk_store(array $file) {
     mycrms_apk_remove();
     $fname = 'app-' . wp_generate_password(32, false) . '.dat';
     $dest = mycrms_apk_dir() . '/' . $fname;
-    if (!@move_uploaded_file($tmp, $dest)) { return new WP_Error('apk', 'Could not save the APK on the server.'); }
+    if (!($local ? @rename($tmp, $dest) : @move_uploaded_file($tmp, $dest))) { return new WP_Error('apk', 'Could not save the APK on the server.'); }
     @chmod($dest, 0644);
     return ['file'=>$fname,'sha256'=>hash_file('sha256', $dest),'uploaded_at'=>mycrms_now(),'uploaded_by'=>get_current_user_id()];
 }
