@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.8.8
+ * Version: 1.9.2
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.8.8');
+define('MYCRMS_VERSION', '1.9.2');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -74,7 +74,8 @@ function mycrms_settings(): array {
         'whatsapp_template_name'=>'hello_world','whatsapp_template_language'=>'en_US',
         'whatsapp_connection_status'=>'not_connected','whatsapp_display_number'=>'',
         'whatsapp_last_tested_at'=>'','delete_data_on_uninstall'=>'0',
-        'webhook_key'=>'','daily_report_email'=>'0','update_manifest_url'=>'','update_public_key'=>'','github_repo'=>'DevlopersField/mycro','github_token'=>''];
+        'webhook_key'=>'','daily_report_email'=>'0','update_manifest_url'=>'','update_public_key'=>'','github_repo'=>'DevlopersField/mycro','github_token'=>'',
+        'recording_path'=>'/storage/emulated/0/Recordings/Call','apk_url'=>''];
     // Only current settings are returned; legacy keys from older builds are ignored.
     return array_intersect_key(wp_parse_args((array) get_option('mycrm_settings', []), $defaults), $defaults);
 }
@@ -180,6 +181,7 @@ function mycrms_icon(string $name): string {
         'building'=>'<rect x="4" y="2" width="16" height="20" rx="1"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M16 6h.01M12 6h.01M8 10h.01M16 10h.01M12 10h.01M8 14h.01M16 14h.01M12 14h.01"/>',
         'target'=>'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
         'chart'=>'<path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 5-7"/>',
+        'book'=>'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
         'upload'=>'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
         'team'=>'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
         'settings'=>'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
@@ -359,6 +361,21 @@ add_filter('cron_schedules', function ($schedules) {
     $schedules['mycrms_minute'] = ['interval'=>60,'display'=>'Every minute (MyCRM automation)'];
     return $schedules;
 });
+/* dbDelta only reads ONE column per line; split every top-level definition onto its own line first. */
+function mycrms_dbdelta(string $sql) {
+    if (preg_match('/^(CREATE TABLE\s+\S+\s*)\((.*)\)([^)]*)$/s', trim($sql), $m)) {
+        $parts = []; $buf = ''; $depth = 0; $quote = false;
+        foreach (str_split($m[2]) as $ch) {
+            if ($ch === "'") { $quote = !$quote; }
+            if (!$quote) { if ($ch === '(') { $depth++; } elseif ($ch === ')') { $depth--; } }
+            if ($ch === ',' && $depth === 0 && !$quote) { $parts[] = trim($buf); $buf = ''; continue; }
+            $buf .= $ch;
+        }
+        if (trim($buf) !== '') { $parts[] = trim($buf); }
+        $sql = $m[1] . "(\n" . implode(",\n", $parts) . "\n)" . rtrim($m[3], '; ') . ';';
+    }
+    return dbDelta($sql);
+}
 function mycrms_activate(): void {
     global $wpdb;
     require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -371,7 +388,7 @@ function mycrms_activate(): void {
     $wf_runs = mycrms_table('workflow_runs'); $wf_steps = mycrms_table('workflow_steps');
     $lead_tags = mycrms_table('lead_tags'); $notifications = mycrms_table('notifications');
     $smart_lists = mycrms_table('smart_lists'); $devices = mycrms_table('devices'); $media = mycrms_table('media');
-    dbDelta("CREATE TABLE $leads (
+    mycrms_dbdelta("CREATE TABLE $leads (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, name VARCHAR(190) NOT NULL,
         phone VARCHAR(32) NOT NULL, whatsapp VARCHAR(32) DEFAULT '', email VARCHAR(190) DEFAULT '',
         city VARCHAR(120) DEFAULT '', company VARCHAR(190) DEFAULT '', source VARCHAR(60) DEFAULT 'manual',
@@ -394,26 +411,26 @@ function mycrms_activate(): void {
         KEY stage (stage), KEY next_followup (next_followup_at), KEY source (source),
         KEY team_id (team_id), KEY channel_partner_id (channel_partner_id),
         KEY booked_at (booked_at), KEY site_visit_done_at (site_visit_done_at)) $charset;");
-    dbDelta("CREATE TABLE $act (
+    mycrms_dbdelta("CREATE TABLE $act (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, lead_id BIGINT UNSIGNED NOT NULL,
         user_id BIGINT UNSIGNED DEFAULT 0, type VARCHAR(40) NOT NULL, title VARCHAR(255) NOT NULL,
         description TEXT, old_value VARCHAR(120) DEFAULT '', new_value VARCHAR(120) DEFAULT '',
         created_at DATETIME NOT NULL, PRIMARY KEY  (id), KEY lead_id (lead_id)) $charset;");
-    dbDelta("CREATE TABLE $calls (
+    mycrms_dbdelta("CREATE TABLE $calls (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, lead_id BIGINT UNSIGNED NOT NULL,
         user_id BIGINT UNSIGNED DEFAULT 0, direction VARCHAR(20) DEFAULT 'outgoing',
         disposition VARCHAR(60) DEFAULT '', duration_seconds INT DEFAULT 0, notes TEXT,
         recording_url VARCHAR(500) DEFAULT '', provider VARCHAR(60) DEFAULT 'manual',
-        provider_call_id VARCHAR(120) DEFAULT '', consent TINYINT(1) NOT NULL DEFAULT 0, device_id BIGINT UNSIGNED DEFAULT 0, called_at DATETIME NOT NULL,
+        provider_call_id VARCHAR(120) DEFAULT '', recording_file VARCHAR(190) DEFAULT '', consent TINYINT(1) NOT NULL DEFAULT 0, device_id BIGINT UNSIGNED DEFAULT 0, called_at DATETIME NOT NULL,
         created_at DATETIME NOT NULL, PRIMARY KEY  (id), KEY lead_id (lead_id), KEY user_id (user_id),
         KEY user_called (user_id, called_at), KEY called_at (called_at)) $charset;");
-    dbDelta("CREATE TABLE $fups (
+    mycrms_dbdelta("CREATE TABLE $fups (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, lead_id BIGINT UNSIGNED NOT NULL,
         user_id BIGINT UNSIGNED NOT NULL, title VARCHAR(255) DEFAULT 'Follow-up call',
         due_at DATETIME NOT NULL, status VARCHAR(20) DEFAULT 'pending', outcome VARCHAR(255) DEFAULT '',
         completed_at DATETIME DEFAULT NULL, created_at DATETIME NOT NULL,
         PRIMARY KEY  (id), KEY user_status_due (user_id, status, due_at), KEY lead_id (lead_id)) $charset;");
-    dbDelta("CREATE TABLE $props (
+    mycrms_dbdelta("CREATE TABLE $props (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, title VARCHAR(255) NOT NULL,
         listing_type VARCHAR(20) DEFAULT 'sale', property_type VARCHAR(40) DEFAULT '',
         bhk VARCHAR(20) DEFAULT '', price DECIMAL(14,2) DEFAULT 0, city VARCHAR(120) DEFAULT '',
@@ -423,21 +440,21 @@ function mycrms_activate(): void {
         description TEXT, created_by BIGINT UNSIGNED DEFAULT 0,
         created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL,
         PRIMARY KEY  (id), KEY status (status), KEY project_id (project_id), KEY city (city)) $charset;");
-    dbDelta("CREATE TABLE $projects (
+    mycrms_dbdelta("CREATE TABLE $projects (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, name VARCHAR(255) NOT NULL,
         developer_name VARCHAR(190) DEFAULT '', city VARCHAR(120) DEFAULT '',
         location VARCHAR(190) DEFAULT '', possession_date VARCHAR(60) DEFAULT '',
         status VARCHAR(40) DEFAULT 'active', description TEXT,
         created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, PRIMARY KEY  (id)) $charset;");
-    dbDelta("CREATE TABLE $teams (
+    mycrms_dbdelta("CREATE TABLE $teams (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, name VARCHAR(190) NOT NULL,
         leader_id BIGINT UNSIGNED DEFAULT 0, created_at DATETIME NOT NULL, PRIMARY KEY  (id)) $charset;");
-    dbDelta("CREATE TABLE $audit (
+    mycrms_dbdelta("CREATE TABLE $audit (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, user_id BIGINT UNSIGNED DEFAULT 0,
         action VARCHAR(80) NOT NULL, object_type VARCHAR(60) DEFAULT '', object_id BIGINT UNSIGNED DEFAULT 0,
         details TEXT, ip_hash VARCHAR(64) DEFAULT '', created_at DATETIME NOT NULL,
         PRIMARY KEY  (id), KEY action_created (action, created_at), KEY user_id (user_id)) $charset;");
-    dbDelta("CREATE TABLE $targets (
+    mycrms_dbdelta("CREATE TABLE $targets (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, user_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
         team_id BIGINT UNSIGNED NOT NULL DEFAULT 0, period_month CHAR(7) NOT NULL,
         calls_target INT NOT NULL DEFAULT 0, connected_target INT NOT NULL DEFAULT 0,
@@ -456,17 +473,17 @@ function mycrms_activate(): void {
     $wpdb->query("UPDATE $leads SET booked_at=NULL WHERE stage<>'booked' AND booked_at IS NOT NULL");
     $wpdb->query("UPDATE $leads SET booked_at=updated_at WHERE booked_at IS NULL AND stage='booked'");
     $wpdb->query("UPDATE $leads SET site_visit_done_at=updated_at, site_visit_done_by=assigned_to WHERE site_visit_done_at IS NULL AND stage='site_visit_done'");
-    dbDelta("CREATE TABLE $workflows (
+    mycrms_dbdelta("CREATE TABLE $workflows (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, name VARCHAR(190) NOT NULL, description TEXT,
         status VARCHAR(20) NOT NULL DEFAULT 'draft', trigger_type VARCHAR(60) NOT NULL,
         graph_json LONGTEXT NOT NULL, version INT NOT NULL DEFAULT 1, is_preset TINYINT(1) DEFAULT 0,
         created_by BIGINT UNSIGNED DEFAULT 0, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL,
         PRIMARY KEY  (id), KEY status_trigger (status, trigger_type)) $charset;");
-    dbDelta("CREATE TABLE $wf_versions (
+    mycrms_dbdelta("CREATE TABLE $wf_versions (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, workflow_id BIGINT UNSIGNED NOT NULL,
         version INT NOT NULL, graph_json LONGTEXT NOT NULL, created_by BIGINT UNSIGNED DEFAULT 0,
         created_at DATETIME NOT NULL, PRIMARY KEY  (id), KEY workflow_version (workflow_id, version)) $charset;");
-    dbDelta("CREATE TABLE $wf_runs (
+    mycrms_dbdelta("CREATE TABLE $wf_runs (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, workflow_id BIGINT UNSIGNED NOT NULL,
         lead_id BIGINT UNSIGNED NOT NULL, status VARCHAR(30) NOT NULL DEFAULT 'running',
         current_node VARCHAR(80) DEFAULT '', context_json LONGTEXT, event_key VARCHAR(190) DEFAULT '',
@@ -475,31 +492,31 @@ function mycrms_activate(): void {
         started_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, completed_at DATETIME DEFAULT NULL,
         PRIMARY KEY  (id), UNIQUE KEY event_key (event_key), KEY status_next (status, next_run_at),
         KEY workflow_lead (workflow_id, lead_id), KEY wait_event (wait_event, status)) $charset;");
-    dbDelta("CREATE TABLE $wf_steps (
+    mycrms_dbdelta("CREATE TABLE $wf_steps (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, run_id BIGINT UNSIGNED NOT NULL,
         node_id VARCHAR(80) NOT NULL, node_type VARCHAR(60) NOT NULL, status VARCHAR(30) NOT NULL,
         message TEXT, created_at DATETIME NOT NULL, PRIMARY KEY  (id), KEY run_id (run_id)) $charset;");
-    dbDelta("CREATE TABLE $lead_tags (
+    mycrms_dbdelta("CREATE TABLE $lead_tags (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, lead_id BIGINT UNSIGNED NOT NULL,
         tag VARCHAR(80) NOT NULL, created_by BIGINT UNSIGNED DEFAULT 0, created_at DATETIME NOT NULL,
         PRIMARY KEY  (id), UNIQUE KEY lead_tag (lead_id, tag), KEY tag (tag)) $charset;");
-    dbDelta("CREATE TABLE $notifications (
+    mycrms_dbdelta("CREATE TABLE $notifications (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, user_id BIGINT UNSIGNED NOT NULL,
         title VARCHAR(255) NOT NULL, body TEXT, lead_id BIGINT UNSIGNED DEFAULT 0,
         is_read TINYINT(1) NOT NULL DEFAULT 0, created_at DATETIME NOT NULL,
         PRIMARY KEY  (id), KEY user_read (user_id, is_read, created_at)) $charset;");
-    dbDelta("CREATE TABLE $smart_lists (
+    mycrms_dbdelta("CREATE TABLE $smart_lists (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, name VARCHAR(190) NOT NULL, filters_json TEXT NOT NULL,
         created_by BIGINT UNSIGNED DEFAULT 0, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL,
         PRIMARY KEY  (id)) $charset;");
-    dbDelta("CREATE TABLE $devices (
+    mycrms_dbdelta("CREATE TABLE $devices (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, user_id BIGINT UNSIGNED NOT NULL,
         name VARCHAR(190) DEFAULT '', platform VARCHAR(40) DEFAULT 'android',
         token_hash VARCHAR(128) DEFAULT '', pairing_code_hash VARCHAR(128) DEFAULT '',
         pairing_expires_at DATETIME DEFAULT NULL, last_seen_at DATETIME DEFAULT NULL,
         status VARCHAR(20) DEFAULT 'pending', created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL,
         PRIMARY KEY  (id), KEY user_id (user_id), KEY status (status)) $charset;");
-    dbDelta("CREATE TABLE $media (
+    mycrms_dbdelta("CREATE TABLE $media (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, entity_type VARCHAR(40) NOT NULL,
         entity_id BIGINT UNSIGNED NOT NULL, role VARCHAR(40) NOT NULL DEFAULT 'gallery',
         attachment_id BIGINT UNSIGNED DEFAULT 0, url TEXT, alt_text VARCHAR(255) DEFAULT '',
@@ -575,7 +592,7 @@ function mycrms_schema_self_check_inner(): void {
     if (!$missing) {
         $required_columns = [
             'leads'=>['booked_at','site_visit_done_at','site_visit_done_by','email_opt_out','whatsapp_consent_status','whatsapp_consent_source','whatsapp_consent_at','visit_feedback','booking_checklist','archived'],
-            'calls'=>['consent','device_id'],
+            'calls'=>['consent','device_id','recording_file'],
         ];
         foreach ($required_columns as $table => $columns) {
             $existing = $wpdb->get_col('SHOW COLUMNS FROM ' . mycrms_table($table));
@@ -769,12 +786,13 @@ function mycrms_menu(): array {
     if ($biz !== 'broker') { $m[] = ['projects','Projects','building']; }
     if ($level <= 3) { $m[] = ['targets','Targets','target']; $m[] = ['automations','Automations','pipeline']; }
     if ($level <= 4) { $m[] = ['reports','Reports','chart']; }
+    if ($level <= 4) { $m[] = ['call-app','Call App','phone']; }
     if ($level <= 2) { $m[] = ['import','Import','upload']; $m[] = ['team','Team','team']; }
     if ($level === 1) { $m[] = ['settings','Settings','settings']; }
-    $m[] = ['profile','Profile','user'];
+    $m[] = ['guide','Guide','book']; $m[] = ['profile','Profile','user'];
     if ($level === 5) { $m = [['','Dashboard','dashboard'],['leads','My Leads','leads'],['properties','Properties','home']];
         if ($biz !== 'broker') { $m[] = ['projects','Projects','building']; }
-        $m[] = ['profile','Profile','user']; }
+        $m[] = ['guide','Guide','book']; $m[] = ['profile','Profile','user']; }
     return $m;
 }
 function mycrms_role_label(int $uid = 0): string {
@@ -798,7 +816,7 @@ function mycrms_render_app(string $route): void {
         mycrms_foot(); return;
     }
     $level = mycrms_level();
-    $gates = ['team'=>2,'import'=>2,'settings'=>1,'reports'=>4,'targets'=>3,'automations'=>3];
+    $gates = ['team'=>2,'import'=>2,'settings'=>1,'reports'=>4,'targets'=>3,'automations'=>3,'call-app'=>4];
     if (isset($gates[$page]) && $level > $gates[$page]) { mycrms_notice_redirect('', 'You do not have access to that screen.', true); }
     if ($page === 'projects' && mycrms_business() === 'broker') { mycrms_notice_redirect('', 'Projects module is off in Broker mode. Change Business Type in Settings.', true); }
     if ($level === 5 && in_array($page, ['pipeline','follow-ups','site-visits','calls','targets','reports'], true)) {
@@ -836,6 +854,8 @@ function mycrms_render_app(string $route): void {
         case 'team': mycrms_page_team(); break;
         case 'import': mycrms_page_import(); break;
         case 'settings': mycrms_page_settings(); break;
+        case 'call-app': mycrms_page_call_app(); break;
+        case 'guide': mycrms_page_guide(); break;
         case 'profile': mycrms_page_profile(); break;
         case 'targets': mycrms_page_targets(); break;
         case 'automations': mycrms_page_automations($parts); break;
@@ -2640,11 +2660,12 @@ function mycrms_page_settings(): void {
     $s = mycrms_settings();
     $connected = mycrms_whatsapp_connected();
     echo '<div class="page-head"><div><h1>Settings</h1><p class="subtitle">Business, WhatsApp, webhooks, templates, and advanced options.</p></div>'
-        . '<span id="unsaved-note" class="badge" hidden>Unsaved changes</span></div>'
+        . '<span id="unsaved-note" class="badge" hidden>Unsaved changes</span><a class="btn btn-ghost" href="' . esc_url(mycrms_url('guide')) . '">Guide &amp; Docs</a></div>'
         . '<div class="tabs" data-tabs role="tablist" aria-label="Settings sections">'
         . '<button type="button" class="active" data-tab-button="general">General</button>'
         . '<button type="button" data-tab-button="whatsapp">WhatsApp</button>'
         . '<button type="button" data-tab-button="webhooks">Webhooks</button>'
+        . '<button type="button" data-tab-button="callapp">Call App</button>'
         . '<button type="button" data-tab-button="advanced">Advanced</button></div>';
     $available_update = function_exists('mycrms_cached_update') ? mycrms_cached_update() : null;
     echo '<section class="card update-section"><div><h2>Updates</h2><p class="muted">Current version: <strong>v' . esc_html(MYCRMS_VERSION) . '</strong>'
@@ -2706,6 +2727,10 @@ function mycrms_page_settings(): void {
         . esc_attr($s['webhook_key']) . '" autocomplete="off">'
         . '<button class="btn btn-ghost btn-small" type="button" data-secret-toggle="webhook-key">Reveal</button>'
         . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="webhook-key">Copy</button></span></label></div>';
+    echo '<div class="full" data-setting-tab="callapp"><h2>Call Recording App</h2>'
+        . '<p class="muted">Android companion app: logs calls and uploads recordings to the lead timeline. Step-by-step help is on the <a href="' . esc_url(mycrms_url('call-app')) . '">Call App</a> page and in the <a href="' . esc_url(mycrms_url('guide')) . '">Guide</a>.</p>'
+        . '<label>Phone recording folder path<input name="recording_path" maxlength="200" value="' . esc_attr($s['recording_path']) . '" placeholder="/storage/emulated/0/Recordings/Call"><small>The folder on the phone where its dialer saves call recordings. The app watches this folder and uploads new files. Samsung: <code>/storage/emulated/0/Recordings/Call</code> · Xiaomi: <code>/storage/emulated/0/MIUI/sound_recorder/call_rec</code> · Google Dialer: <code>/storage/emulated/0/Recordings</code>.</small></label>'
+        . '<label>APK download URL (HTTPS)<input type="url" name="apk_url" value="' . esc_attr($s['apk_url']) . '" placeholder="https://…/mycrm-companion.apk"><small>Link to your signed companion APK (for example a GitHub Release asset). Shown as the Download button on the Call App page.</small></label></div>';
     echo '<div class="full" data-setting-tab="advanced"><h2>Updates Source</h2>'
         . '<p class="muted">GitHub releases are checked automatically (public repo needs no token). Optional: an HTTPS release manifest and RSA public key as a fallback. Updates appear in WordPress Plugins only when the manifest signature and ZIP SHA-256 verify. Keep the previous ZIP and a site backup for rollback.</p>'
         . '<label>GitHub Repository<input name="github_repo" value="' . esc_attr($s['github_repo'] ?? 'DevlopersField/mycro') . '"></label>'
@@ -3349,6 +3374,10 @@ add_action('admin_post_mycrms_save_settings', function () {
             $s['whatsapp_connection_status'] = 'not_connected';
         }
     }
+    $rpath = trim(mycrms_request_text($_POST, 'recording_path', '/storage/emulated/0/Recordings/Call'));
+    $s['recording_path'] = preg_match('#^/[A-Za-z0-9 _./()\-]{1,198}$#', $rpath) && !str_contains($rpath, '..') ? $rpath : '/storage/emulated/0/Recordings/Call';
+    $apk = esc_url_raw(trim(mycrms_request_text($_POST, 'apk_url')));
+    $s['apk_url'] = str_starts_with($apk, 'https://') ? $apk : '';
     $s['daily_report_email'] = !empty($_POST['daily_report_email']) ? '1' : '0';
     $manifest_url = esc_url_raw(mycrms_request_text($_POST, 'update_manifest_url'));
     $s['update_manifest_url'] = str_starts_with($manifest_url, 'https://') ? $manifest_url : '';
@@ -4001,15 +4030,22 @@ add_action('admin_post_mycrms_manual_enroll', function () {
 });
 add_action('admin_post_mycrms_pairing_code', function () {
     mycrms_check_nonce('mycrms_pairing_code');
+    if (mycrms_level() > 4) { wp_die('Not allowed.'); }
     global $wpdb;
+    $uid = get_current_user_id();
+    $for = (int) ($_POST['for_user'] ?? 0);
+    if ($for && mycrms_level() <= 2 && ($tu = get_userdata($for)) && !array_intersect((array) $tu->roles, ['crm_channel_partner'])
+        && get_user_meta($for, 'mycrm_active', true) !== '0') { $uid = $for; }
     $code = strtoupper(wp_generate_password(8,false,false));
+    $label = substr(mycrms_request_text($_POST, 'device_label', 'Android phone'),0,60) ?: 'Android phone';
     $wpdb->insert(mycrms_table('devices'),[
-        'user_id'=>get_current_user_id(),'name'=>'Companion device','platform'=>'android',
+        'user_id'=>$uid,'name'=>$label,'platform'=>'android',
         'pairing_code_hash'=>hash('sha256',$code),
         'pairing_expires_at'=>date('Y-m-d H:i:s',current_time('timestamp') + 15 * MINUTE_IN_SECONDS),
         'status'=>'pending','created_at'=>mycrms_now(),'updated_at'=>mycrms_now()]);
-    mycrms_audit('device_pairing_code_created','device',(int) $wpdb->insert_id);
-    mycrms_notice_redirect('team','Pairing code (valid 15 minutes): ' . $code);
+    mycrms_audit('device_pairing_code_created','device',(int) $wpdb->insert_id,'For user #' . $uid);
+    set_transient('mycrms_pair_show_' . get_current_user_id(), $code, 15 * MINUTE_IN_SECONDS);
+    mycrms_notice_redirect('call-app','Pairing code created. It is valid for 15 minutes and can be used once.');
 });
 
 function mycrms_whatsapp_send_template($lead): array {
@@ -4761,6 +4797,9 @@ add_action('rest_api_init', function () {
         'methods'=>'POST','permission_callback'=>'__return_true',
         'callback'=>function (WP_REST_Request $req) {
             global $wpdb;
+            if (!mycrms_throttle('pair_' . md5((string) ($_SERVER['REMOTE_ADDR'] ?? '')), 8, 15 * MINUTE_IN_SECONDS)) {
+                return new WP_REST_Response(['status'=>'error','message'=>'Too many attempts. Try again in 15 minutes.'],429);
+            }
             $code = strtoupper(sanitize_text_field((string) $req->get_param('pairing_code')));
             $device = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . mycrms_table('devices')
                 . " WHERE pairing_code_hash=%s AND status='pending' AND pairing_expires_at>%s",
@@ -4779,8 +4818,11 @@ add_action('rest_api_init', function () {
             global $wpdb;
             $wpdb->update(mycrms_table('devices'),['last_seen_at'=>mycrms_now(),'updated_at'=>mycrms_now()],
                 ['id'=>(int) $req->get_param('_device_id')]);
-            return ['status'=>'ok','server_time'=>mycrms_now()];
+            return ['status'=>'ok','server_time'=>mycrms_now(),'config'=>mycrms_device_config()];
         }]);
+    register_rest_route('mycrm/v1','/devices/config',[
+        'methods'=>'GET','permission_callback'=>$device_auth,
+        'callback'=>function () { return ['status'=>'ok','config'=>mycrms_device_config()]; }]);
     register_rest_route('mycrm/v1','/devices/call-events',[
         'methods'=>'POST','permission_callback'=>$device_auth,
         'callback'=>function (WP_REST_Request $req) {
@@ -4799,6 +4841,13 @@ add_action('rest_api_init', function () {
                 'called_at'=>mycrms_clean_dt($req->get_param('called_at')) ?: mycrms_now(),
                 'created_at'=>mycrms_now()]);
             $call_id = (int) $wpdb->insert_id;
+            if ($lead && $call_id) {
+                $wpdb->insert(mycrms_table('activities'),['lead_id'=>(int) $lead->id,'user_id'=>(int) $req->get_param('_device_user_id'),'type'=>'call',
+                    'title'=>'Call from phone app: ' . (sanitize_key((string) $req->get_param('direction')) === 'incoming' ? 'incoming' : 'outgoing')
+                        . ', ' . max(0,(int) $req->get_param('duration_seconds')) . ' sec',
+                    'description'=>'Disposition: ' . (sanitize_key((string) $req->get_param('disposition')) ?: 'connected'),'created_at'=>mycrms_now()]);
+                $wpdb->update(mycrms_table('leads'),['last_activity_at'=>mycrms_now()],['id'=>(int) $lead->id]);
+            }
             if ($lead) { do_action('mycrms_event','call_logged',(int) $lead->id,
                 ['disposition'=>sanitize_key((string) $req->get_param('disposition')),'event_key'=>'device_call_' . $call_id]); }
             return ['status'=>'ok','call_id'=>$call_id,'matched_lead_id'=>$lead ? (int) $lead->id : 0,
@@ -4807,18 +4856,53 @@ add_action('rest_api_init', function () {
     register_rest_route('mycrm/v1','/devices/recordings/init',[
         'methods'=>'POST','permission_callback'=>$device_auth,
         'callback'=>function () {
-            return ['status'=>'placeholder','message'=>'Recording upload init is reserved for companion APK MVP.',
-                'max_bytes'=>25 * MB_IN_BYTES,'allowed_types'=>['mp3','m4a','wav','ogg','amr','aac']];
+            return ['status'=>'ok','upload_endpoint'=>rest_url('mycrm/v1/devices/recordings/upload'),
+                'method'=>'POST multipart/form-data: file, call_id (or phone + called_at)',
+                'max_bytes'=>25 * MB_IN_BYTES,'allowed_types'=>mycrms_recording_exts()];
+        }]);
+    register_rest_route('mycrm/v1','/devices/recordings/upload',[
+        'methods'=>'POST','permission_callback'=>$device_auth,
+        'callback'=>function (WP_REST_Request $req) {
+            global $wpdb;
+            if (!mycrms_throttle('rec_' . (int) $req->get_param('_device_id'), 120, HOUR_IN_SECONDS)) {
+                return new WP_REST_Response(['status'=>'error','message'=>'Upload rate limit reached.'],429);
+            }
+            $device_id = (int) $req->get_param('_device_id');
+            $call_id = (int) $req->get_param('call_id');
+            $call = null;
+            if ($call_id) {
+                $call = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . mycrms_table('calls') . ' WHERE id=%d AND device_id=%d',$call_id,$device_id));
+            } elseif ($req->get_param('provider_call_id')) {
+                $call = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . mycrms_table('calls') . ' WHERE provider_call_id=%s AND device_id=%d',
+                    substr(sanitize_text_field((string) $req->get_param('provider_call_id')),0,120),$device_id));
+            } else {
+                $at = mycrms_clean_dt($req->get_param('called_at')) ?: '';
+                $digits = preg_replace('/\D+/','',(string) $req->get_param('phone'));
+                if ($at !== '' && strlen($digits) >= 7) {
+                    $call = $wpdb->get_row($wpdb->prepare('SELECT c.* FROM ' . mycrms_table('calls') . ' c LEFT JOIN ' . mycrms_table('leads')
+                        . " l ON l.id=c.lead_id WHERE c.device_id=%d AND c.recording_file='' AND ABS(TIMESTAMPDIFF(MINUTE,c.called_at,%s))<=15"
+                        . ' AND (l.phone LIKE %s OR c.notes LIKE %s) ORDER BY ABS(TIMESTAMPDIFF(SECOND,c.called_at,%s)) LIMIT 1',
+                        $device_id,$at,'%' . $wpdb->esc_like(substr($digits,-9)),'%' . $wpdb->esc_like(substr($digits,-9)) . '%',$at));
+                }
+            }
+            if (!$call) { return new WP_REST_Response(['status'=>'error','message'=>'No matching call for this device. Send call-events first.'],404); }
+            $files = $req->get_file_params();
+            $file = $files['file'] ?? null;
+            if (!$file || !empty($file['error']) || empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
+                return new WP_REST_Response(['status'=>'error','message'=>'file is required.'],422);
+            }
+            $saved = mycrms_store_recording((int) $call->id,$file);
+            if (is_wp_error($saved)) { return new WP_REST_Response(['status'=>'error','message'=>$saved->get_error_message()],422); }
+            if ((int) $call->lead_id) {
+                $wpdb->insert(mycrms_table('activities'),['lead_id'=>(int) $call->lead_id,'user_id'=>(int) $call->user_id,'type'=>'call',
+                    'title'=>'Call recording uploaded from phone','description'=>'','created_at'=>mycrms_now()]);
+            }
+            return ['status'=>'ok','call_id'=>(int) $call->id];
         }]);
     register_rest_route('mycrm/v1','/devices/recordings/complete',[
         'methods'=>'POST','permission_callback'=>$device_auth,
         'callback'=>function (WP_REST_Request $req) {
-            global $wpdb;
-            $call_id = (int) $req->get_param('call_id');
-            $url = esc_url_raw((string) $req->get_param('recording_url'),['http','https']);
-            if (!$call_id || !$url) { return new WP_REST_Response(['status'=>'error','message'=>'call_id and recording_url required.'],422); }
-            $wpdb->update(mycrms_table('calls'),['recording_url'=>$url],['id'=>$call_id]);
-            return ['status'=>'ok','call_id'=>$call_id];
+            return new WP_REST_Response(['status'=>'error','message'=>'Deprecated. Upload the audio file to /devices/recordings/upload.'],410);
         }]);
 });
 
@@ -5143,3 +5227,314 @@ add_action('admin_post_mycrms_calendar_ics', function () {
         echo "END:VCALENDAR\r\n"; exit;
     } catch (Throwable $e) { error_log('MyCRM ICS failed: ' . $e->getMessage()); wp_die('Calendar export failed safely.'); }
 });
+
+
+/* ---------------- Call recording companion (v1.9.0) ---------------- */
+function mycrms_throttle(string $key, int $max, int $window): bool {
+    $k = 'mycrms_thr_' . substr(md5($key), 0, 24);
+    $n = (int) get_transient($k);
+    if ($n >= $max) { return false; }
+    set_transient($k, $n + 1, $window);
+    return true;
+}
+function mycrms_recording_exts(): array { return ['mp3','m4a','wav','ogg','amr','aac','3gp','opus']; }
+function mycrms_device_config(): array {
+    $s = mycrms_settings();
+    return ['recording_path'=>$s['recording_path'],'max_upload_bytes'=>25 * MB_IN_BYTES,
+        'allowed_types'=>mycrms_recording_exts(),
+        'upload_endpoint'=>rest_url('mycrm/v1/devices/recordings/upload'),
+        'call_events_endpoint'=>rest_url('mycrm/v1/devices/call-events')];
+}
+function mycrms_recording_dir(): string {
+    $u = wp_upload_dir();
+    $dir = trailingslashit($u['basedir']) . 'mycrm-private/recordings';
+    if (!is_dir($dir)) {
+        wp_mkdir_p($dir);
+        @file_put_contents(dirname($dir) . '/index.php', "<?php // Silence is golden.\n");
+        @file_put_contents($dir . '/index.php', "<?php // Silence is golden.\n");
+        @file_put_contents(dirname($dir) . '/.htaccess', "Require all denied\nDeny from all\n");
+    }
+    return $dir;
+}
+function mycrms_recording_mimes(): array {
+    return ['mp3'=>'audio/mpeg','m4a'=>'audio/mp4','wav'=>'audio/wav','ogg'=>'audio/ogg','opus'=>'audio/ogg',
+        'amr'=>'audio/amr','aac'=>'audio/aac','3gp'=>'audio/3gpp'];
+}
+/** Validate + move an uploaded audio file into private storage and link it to a call. */
+function mycrms_store_recording(int $call_id, array $file) {
+    global $wpdb;
+    if ((int) ($file['size'] ?? 0) <= 0 || (int) $file['size'] > 25 * MB_IN_BYTES) {
+        return new WP_Error('mycrms_rec_size','Recording must be between 1 byte and 25 MB.');
+    }
+    $ext = strtolower(pathinfo(sanitize_file_name((string) ($file['name'] ?? '')), PATHINFO_EXTENSION));
+    if (!in_array($ext, mycrms_recording_exts(), true)) {
+        return new WP_Error('mycrms_rec_type','Allowed types: ' . implode(', ', mycrms_recording_exts()) . '.');
+    }
+    $mime = function_exists('finfo_open') ? (string) finfo_file(finfo_open(FILEINFO_MIME_TYPE), $file['tmp_name']) : '';
+    if ($mime !== '' && !preg_match('#^(audio/|video/mp4|video/3gpp|application/ogg|application/octet-stream)#', $mime)) {
+        return new WP_Error('mycrms_rec_mime','The file is not an audio recording.');
+    }
+    $dir = mycrms_recording_dir();
+    $name = $call_id . '-' . wp_generate_password(20, false, false) . '.' . $ext;
+    if (!@move_uploaded_file($file['tmp_name'], $dir . '/' . $name)) {
+        return new WP_Error('mycrms_rec_move','Could not store the recording.');
+    }
+    $old = (string) $wpdb->get_var($wpdb->prepare('SELECT recording_file FROM ' . mycrms_table('calls') . ' WHERE id=%d',$call_id));
+    $wpdb->update(mycrms_table('calls'),['recording_file'=>$name,
+        'recording_url'=>admin_url('admin-post.php?action=mycrms_recording&call=' . $call_id)],['id'=>$call_id]);
+    if ($old !== '' && basename($old) === $old && is_file($dir . '/' . $old)) { @unlink($dir . '/' . $old); }
+    return $name;
+}
+/** Authenticated, ownership-checked audio player with Range support. */
+add_action('admin_post_mycrms_recording', function () {
+    if (!is_user_logged_in() || !mycrms_can_use() || mycrms_level() === 5) { wp_die('Not allowed.', '', 403); }
+    global $wpdb;
+    $call = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . mycrms_table('calls') . ' WHERE id=%d', (int) ($_GET['call'] ?? 0)));
+    if (!$call || $call->recording_file === '') { wp_die('Recording not found.', '', 404); }
+    $lead = (int) $call->lead_id ? mycrms_get_lead((int) $call->lead_id) : null;
+    $ok = mycrms_level() <= 2 || (int) $call->user_id === get_current_user_id() || ($lead && mycrms_can_access_lead($lead));
+    if (!$ok) { wp_die('You cannot access this recording.', '', 403); }
+    $dir = realpath(mycrms_recording_dir());
+    $path = $dir ? realpath($dir . '/' . basename($call->recording_file)) : false;
+    if (!$path || strpos($path, $dir . DIRECTORY_SEPARATOR) !== 0 || !is_file($path)) { wp_die('Recording file is missing.', '', 404); }
+    $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+    $size = filesize($path); $start = 0; $end = $size - 1;
+    while (ob_get_level()) { ob_end_clean(); }
+    header('Content-Type: ' . (mycrms_recording_mimes()[$ext] ?? 'application/octet-stream'));
+    header('X-Content-Type-Options: nosniff'); header('Accept-Ranges: bytes');
+    header('Cache-Control: private, max-age=0, no-store');
+    header('Content-Disposition: inline; filename="call-' . (int) $call->id . '.' . $ext . '"');
+    if (!empty($_SERVER['HTTP_RANGE']) && preg_match('/bytes=(\d*)-(\d*)/', (string) $_SERVER['HTTP_RANGE'], $m)) {
+        if ($m[1] !== '') { $start = (int) $m[1]; }
+        if ($m[2] !== '') { $end = min($end, (int) $m[2]); }
+        if ($m[1] === '' && $m[2] !== '') { $start = max(0, $size - (int) $m[2]); $end = $size - 1; }
+        if ($start > $end || $start >= $size) { http_response_code(416); header('Content-Range: bytes */' . $size); exit; }
+        http_response_code(206); header('Content-Range: bytes ' . $start . '-' . $end . '/' . $size);
+    }
+    header('Content-Length: ' . ($end - $start + 1));
+    $fh = fopen($path, 'rb'); fseek($fh, $start); $left = $end - $start + 1;
+    while ($left > 0 && !feof($fh)) { $chunk = fread($fh, min(8192, $left)); echo $chunk; $left -= strlen($chunk); flush(); }
+    fclose($fh); exit;
+});
+add_action('admin_post_mycrms_revoke_device', function () {
+    mycrms_check_nonce('mycrms_revoke_device');
+    global $wpdb;
+    $d = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . mycrms_table('devices') . ' WHERE id=%d', (int) ($_POST['device_id'] ?? 0)));
+    if (!$d || (mycrms_level() > 2 && (int) $d->user_id !== get_current_user_id())) { wp_die('Not allowed.', '', 403); }
+    $wpdb->update(mycrms_table('devices'),['status'=>'revoked','token_hash'=>'','pairing_code_hash'=>'','updated_at'=>mycrms_now()],['id'=>(int) $d->id]);
+    mycrms_audit('device_revoked','device',(int) $d->id);
+    mycrms_notice_redirect('call-app','Device disconnected. It can no longer upload data.');
+});
+function mycrms_ago(?string $dt): string {
+    if (!$dt) { return 'never'; }
+    $diff = current_time('timestamp') - strtotime($dt);
+    if ($diff < 90) { return 'just now'; }
+    if ($diff < 3600) { return floor($diff / 60) . ' min ago'; }
+    if ($diff < 86400) { return floor($diff / 3600) . ' h ago'; }
+    return floor($diff / 86400) . ' d ago';
+}
+function mycrms_page_call_app(): void {
+    global $wpdb;
+    $s = mycrms_settings(); $level = mycrms_level(); $me = get_current_user_id();
+    $where = $level <= 2 ? '1=1' : $wpdb->prepare('d.user_id=%d', $me);
+    $devices = $wpdb->get_results('SELECT d.* FROM ' . mycrms_table('devices') . " d WHERE $where AND d.status IN ('active','pending','revoked') ORDER BY d.id DESC LIMIT 50");
+    $code = get_transient('mycrms_pair_show_' . $me);
+    $active = 0; foreach ($devices as $d) { if ($d->status === 'active') { $active++; } }
+    echo '<div class="page-head"><div><h1>Call Recording App</h1><p class="subtitle">Connect an Android phone so calls and recordings appear on the lead timeline automatically.</p></div>'
+        . '<a class="btn btn-ghost" href="' . esc_url(mycrms_url('guide') . '#call-app') . '">Open Guide</a></div>';
+    if (!is_ssl() && !in_array(wp_parse_url(home_url(), PHP_URL_HOST), ['localhost','127.0.0.1'], true) && !str_ends_with((string) wp_parse_url(home_url(), PHP_URL_HOST), '.local')) {
+        echo '<div class="guide-note">This site is not using HTTPS. The phone app sends its token and recordings over the network — enable HTTPS before real use.</div>';
+    }
+    echo '<div class="grid-2 steps-grid">';
+    // Step 1
+    echo '<section class="card step"><span class="step-no">1</span><h2>Download the app</h2>';
+    if ($s['apk_url'] !== '') {
+        echo '<p class="muted">Install on the sales phone. Android may ask you to allow installs from this source.</p><p><a class="btn" href="' . esc_url($s['apk_url']) . '" rel="noopener">Download APK</a></p>';
+    } else {
+        echo '<p class="muted">The APK is not published yet.</p>' . ($level === 1
+            ? '<p><a class="btn btn-ghost" href="' . esc_url(mycrms_url('settings')) . '">Add the APK link in Settings → Call App</a></p>'
+            : '<p class="muted">Ask the Owner to add the APK link in Settings.</p>');
+    }
+    echo '</section>';
+    // Step 2
+    echo '<section class="card step"><span class="step-no">2</span><h2>Connect this phone</h2>';
+    if ($code) {
+        echo '<p class="muted">Enter these in the app (valid 15 minutes, one use):</p>'
+            . '<label>Server address<span class="secret-field"><input id="app-server" readonly value="' . esc_attr(home_url('/')) . '">'
+            . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="app-server">Copy</button></span></label>'
+            . '<label>Pairing code<span class="secret-field"><input id="app-code" readonly class="pair-code" value="' . esc_attr($code) . '">'
+            . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="app-code">Copy</button></span></label>';
+    }
+    echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mycrms_pairing_code">';
+    wp_nonce_field('mycrms_pairing_code');
+    echo '<label>Phone name<input name="device_label" maxlength="60" placeholder="e.g. Ravi — Samsung A54"></label>';
+    if ($level <= 2) {
+        $opts = [];
+        foreach (get_users(['role__in'=>['crm_owner','crm_manager','crm_team_leader','crm_sales','administrator'],'orderby'=>'display_name']) as $u) {
+            if (get_user_meta($u->ID, 'mycrm_active', true) !== '0') { $opts[$u->ID] = $u->display_name; }
+        }
+        echo '<label>Connect for user'; mycrms_select('for_user', $opts, (string) $me); echo '</label>';
+    }
+    echo '<button class="btn" type="submit">' . ($code ? 'Generate a new code' : 'Generate pairing code') . '</button></form></section>';
+    // Step 3
+    echo '<section class="card step"><span class="step-no">3</span><h2>Recording folder</h2>'
+        . '<p class="muted">In the app, set this folder. The app watches it and uploads each new recording.</p>'
+        . '<label>Folder on the phone<span class="secret-field"><input id="app-path" readonly value="' . esc_attr($s['recording_path']) . '">'
+        . '<button class="btn btn-ghost btn-small" type="button" data-copy-target="app-path">Copy</button></span></label>'
+        . '<p class="muted">First turn on call recording in the phone dialer app. Folder differs by brand.'
+        . ($level === 1 ? ' <a href="' . esc_url(mycrms_url('settings')) . '">Change default</a>' : '') . '</p></section>';
+    // Step 4
+    echo '<section class="card step"><span class="step-no">4</span><h2>Verify</h2>'
+        . '<p><span class="badge ' . ($active ? 'status-available' : 'stage-attempted') . '">' . ($active ? $active . ' phone(s) connected' : 'No phone connected yet') . '</span></p>'
+        . '<p class="muted">Make a test call. Within about a minute it shows in <a href="' . esc_url(mycrms_url('calls')) . '">Call Reports</a> and on the lead timeline, with an audio player once the recording uploads.</p></section>';
+    echo '</div>';
+    echo '<section class="card"><h2>Connected phones</h2>';
+    if (!$devices) { echo '<p class="muted">No phones yet. Generate a pairing code in step 2.</p>'; }
+    else {
+        echo '<div class="table-wrap"><table class="table"><thead><tr><th>Phone</th><th>User</th><th>Status</th><th>Last seen</th><th></th></tr></thead><tbody>';
+        foreach ($devices as $d) {
+            $cls = $d->status === 'active' ? 'status-available' : ($d->status === 'pending' ? 'stage-attempted' : 'stage-rejected');
+            echo '<tr><td>' . esc_html($d->name) . '</td><td>' . esc_html(mycrms_user_name((int) $d->user_id)) . '</td><td><span class="badge ' . $cls . '">' . esc_html(ucfirst($d->status)) . '</span></td><td>' . esc_html(mycrms_ago($d->last_seen_at)) . '</td><td>';
+            if ($d->status !== 'revoked') {
+                echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" onsubmit="return confirm(\'Disconnect this phone?\')"><input type="hidden" name="action" value="mycrms_revoke_device"><input type="hidden" name="device_id" value="' . (int) $d->id . '">';
+                wp_nonce_field('mycrms_revoke_device');
+                echo '<button class="btn btn-ghost btn-small" type="submit">Disconnect</button></form>';
+            }
+            echo '</td></tr>';
+        }
+        echo '</tbody></table></div>';
+    }
+    echo '</section>';
+    [$sw, $sp] = mycrms_scope_where('l');
+    $recs = $wpdb->get_results($wpdb->prepare('SELECT c.*, l.name lead_name FROM ' . mycrms_table('calls') . ' c LEFT JOIN ' . mycrms_table('leads')
+        . " l ON l.id=c.lead_id WHERE c.recording_file<>'' AND ($sw OR c.user_id=%d) ORDER BY c.id DESC LIMIT 10", array_merge($sp, [$me])));
+    echo '<section class="card"><h2>Latest phone recordings</h2>';
+    if (!$recs) { echo '<p class="muted">Recordings uploaded by the app will appear here.</p>'; }
+    foreach ($recs as $r) {
+        echo '<div class="list-row"><div><strong>' . esc_html($r->lead_name ?: 'Unmatched number') . '</strong><small class="muted">'
+            . esc_html(mycrms_dt($r->called_at)) . ' · ' . esc_html(mycrms_user_name((int) $r->user_id)) . ' · ' . (int) round($r->duration_seconds / 60) . ' min</small></div>'
+            . '<audio controls preload="none" src="' . esc_url($r->recording_url) . '"></audio></div>';
+    }
+    echo '</section>';
+    echo '<section class="card"><h2>Privacy and consent</h2><p class="muted">Recordings are stored privately and played only to the caller, the lead owner, the team leader, and managers. Recording calls may need the other person’s consent under local law — tell customers calls may be recorded and respect Do Not Call requests.</p></section>';
+}
+
+
+/* ---------------- Guide (v1.9.0) ---------------- */
+function mycrms_guide_shot(string $file, string $caption): void {
+    if (!file_exists(MYCRMS_PATH . 'assets/guide/' . $file)) { return; }
+    echo '<figure class="guide-shot"><img loading="lazy" src="' . esc_url(MYCRMS_URL . 'assets/guide/' . $file . '?ver=' . MYCRMS_VERSION) . '" alt="' . esc_attr($caption) . '"><figcaption>' . esc_html($caption) . '</figcaption></figure>';
+}
+function mycrms_page_guide(): void {
+    $toc = ['start'=>'Quick start','roles'=>'Roles and access','leads'=>'Leads','lead-page'=>'Lead page and stages','pipeline'=>'Pipeline','followups'=>'Follow-ups and calendar',
+        'calls'=>'Calls and reports','call-app'=>'Call Recording App','whatsapp'=>'WhatsApp','automations'=>'Automations','settings'=>'Settings and updates','security'=>'Security and privacy','help'=>'Troubleshooting','api'=>'Phone app API (developers)'];
+    echo '<div class="page-head"><div><h1>Guide</h1><p class="subtitle">How to use ' . esc_html(mycrms_app_name()) . ' — one page, with screenshots.</p></div>'
+        . (mycrms_level() === 1 ? '<a class="btn btn-ghost" href="' . esc_url(mycrms_url('settings')) . '">Back to Settings</a>' : '') . '</div>';
+    echo '<div class="guide-layout"><nav class="guide-toc" aria-label="Guide sections">';
+    foreach ($toc as $id => $label) { echo '<a href="#' . esc_attr($id) . '">' . esc_html($label) . '</a>'; }
+    echo '</nav><div class="guide-body">';
+
+    echo '<section class="card" id="start"><h2>Quick start</h2><ol>'
+        . '<li>Open <code>/crm/</code> and log in with the email and password your manager gave you.</li>'
+        . '<li>The <strong>Dashboard</strong> shows today’s work: new leads, follow-ups, overdue items, visits.</li>'
+        . '<li>Open <strong>Leads</strong> to find a person. Tap <strong>Call</strong> to dial, or open the lead for the full story.</li>'
+        . '<li>After every call, add a note or change the stage. If it is not in the CRM, it did not happen.</li>'
+        . '<li>Check <strong>Follow-Ups</strong> every morning. Clear the overdue ones first.</li></ol>';
+    mycrms_guide_shot('dashboard.jpg','Dashboard: counts, funnel and today’s work.');
+    echo '<div class="guide-tip">Tip: use the search box at the top to find a lead by name, phone or city from any screen.</div></section>';
+
+    echo '<section class="card" id="roles"><h2>Roles and access</h2><div class="table-wrap"><table class="table"><thead><tr><th>Level</th><th>Role</th><th>Sees</th><th>Can do</th></tr></thead><tbody>'
+        . '<tr><td>1</td><td>Owner</td><td>Everything</td><td>Settings, users, updates, automations, reports</td></tr>'
+        . '<tr><td>2</td><td>Manager</td><td>All leads</td><td>Assign, import, reports, team (levels 3–5)</td></tr>'
+        . '<tr><td>3</td><td>Team Leader</td><td>Own team’s leads</td><td>Bulk assign inside the team, targets</td></tr>'
+        . '<tr><td>4</td><td>Sales</td><td>Only leads assigned to them</td><td>Call, notes, follow-ups, stage changes</td></tr>'
+        . '<tr><td>5</td><td>Channel Partner</td><td>Only leads they submitted</td><td>Add leads, view status (read-only)</td></tr>'
+        . '</tbody></table></div><p class="muted">Access is checked on every screen and every save. Changing a lead ID in the address bar will not open someone else’s lead.</p></section>';
+
+    echo '<section class="card" id="leads"><h2>Leads</h2><ul>'
+        . '<li><strong>Add:</strong> <em>+ Add Lead</em>. Name and phone are required. A phone number that already exists is blocked and the existing lead is shown.</li>'
+        . '<li><strong>Find:</strong> use Search, Stage, Source, Assigned User, City, Tag and Sort, then <em>Filter</em>.</li>'
+        . '<li><strong>Bulk assign:</strong> tick the boxes, choose a user, press Assign. Every change is written to the timeline.</li>'
+        . '<li><strong>Import:</strong> Import → upload a CSV (name, phone, email, city, source, product_interest). Duplicate phones are skipped.</li></ul>';
+    mycrms_guide_shot('leads.jpg','Leads list with filters. Dropdowns, tick boxes and toggles use one consistent style across the CRM.');
+    echo '</section>';
+
+    echo '<section class="card" id="lead-page"><h2>Lead page and stages</h2><p>Left: profile and requirement. Middle: <strong>timeline</strong> (everything that happened) and call records with an audio player. Right: stage, WhatsApp and notes.</p>';
+    mycrms_guide_shot('lead-detail.jpg','Lead page: timeline shows the phone-app call recording and the audio player.');
+    echo '<h3>Stage rules the system enforces</h3><ul><li><strong>Rejected</strong> needs a rejection reason.</li><li><strong>Follow-Up</strong> needs a follow-up date.</li><li><strong>Site Visit Scheduled</strong> needs a visit date.</li><li><strong>Booked</strong> asks for the deal value.</li></ul></section>';
+
+    echo '<section class="card" id="pipeline"><h2>Pipeline</h2><p>Each column is a stage. Use the <em>Move to</em> menu on a card (or drag it) to change the stage. The same stage rules apply.</p>';
+    mycrms_guide_shot('pipeline.jpg','Pipeline board.');
+    echo '</section>';
+
+    echo '<section class="card" id="followups"><h2>Follow-ups and calendar</h2><p>Tabs: Today, Overdue, Upcoming, All Pending. Press <em>Mark Done</em> after the task. The calendar shows follow-ups, site visits, calls and new leads for each day. Click a day to see its tasks. Use Prev / Today / Next to move between months. You only see your own scope.</p>';
+    mycrms_guide_shot('calendar.jpg','Calendar: colored chips show follow-ups, visits, calls and new leads.');
+    echo '</section>';
+
+    echo '<section class="card" id="calls"><h2>Calls and reports</h2><ul>'
+        . '<li><strong>Manual log:</strong> on a lead, use <em>Log Call</em>: disposition, duration, notes, optional recording file or link, and the next follow-up date.</li>'
+        . '<li><strong>Call Reports:</strong> calls per person, connect rate, talk time, recordings. Filter by date, caller, team, disposition. Export to CSV.</li></ul>';
+    mycrms_guide_shot('call-reports.jpg','Call Reports.');
+    echo '</section>';
+
+    echo '<section class="card" id="call-app"><h2>Call Recording App (Android)</h2><p>The phone app sends each call and its recording to the CRM automatically. The recording appears on the lead timeline with an audio player.</p>'
+        . '<h3>Connect a phone — 5 steps</h3><ol>'
+        . '<li>Open <a href="' . esc_url(mycrms_url('call-app')) . '">Call App</a> in the menu.</li>'
+        . '<li><strong>Download APK</strong> and install it on the sales phone (allow “install unknown apps” for your browser once).</li>'
+        . '<li>Turn on <strong>call recording</strong> in the phone’s own dialer app.</li>'
+        . '<li>On the Call App page press <strong>Generate pairing code</strong>. Enter the <strong>server address</strong> and the <strong>8-letter code</strong> in the app. The code lasts 15 minutes and works once.</li>'
+        . '<li>In the app set the <strong>recording folder</strong> shown on the page, and allow the permissions it asks for (phone, call log, files / audio). Make a test call.</li></ol>';
+    mycrms_guide_shot('call-app.jpg','Call App page: download, pairing code, recording folder, connected phones.');
+    echo '<h3>Where do phones save recordings?</h3><div class="table-wrap"><table class="table"><thead><tr><th>Phone</th><th>Usual folder</th></tr></thead><tbody>'
+        . '<tr><td>Samsung</td><td><code>/storage/emulated/0/Recordings/Call</code></td></tr>'
+        . '<tr><td>Xiaomi / Redmi / Poco</td><td><code>/storage/emulated/0/MIUI/sound_recorder/call_rec</code></td></tr>'
+        . '<tr><td>Google Dialer / Pixel</td><td><code>/storage/emulated/0/Recordings</code></td></tr>'
+        . '<tr><td>OnePlus / Oppo / Realme</td><td><code>/storage/emulated/0/Music/Recordings/Call Recordings</code></td></tr></tbody></table></div>'
+        . '<p class="muted">Not sure? Open the phone’s Files app, find where the last call recording is, and put that exact path in <strong>Settings → Call App</strong> (Owner). Phones that use this path get it automatically from the server.</p>';
+    mycrms_guide_shot('settings-callapp.jpg','Settings → Call App: the Owner sets the default recording folder and the APK download link.');
+    echo '<h3>If a recording does not appear</h3><ul><li>Check the phone shows as <em>Connected</em> with a recent “Last seen”.</li><li>Open the recording folder in Files and make sure the file is there and ends in mp3, m4a, wav, amr, aac, ogg or 3gp (max 25 MB).</li><li>Battery saver can stop the app — set it to “Unrestricted”.</li><li>Lost phone? Press <strong>Disconnect</strong> next to it — it stops working immediately.</li></ul>'
+        . '<div class="guide-note">Recording calls may need the other person’s consent under local law. Tell customers calls may be recorded, and respect Do Not Call requests.</div></section>';
+
+    echo '<section class="card" id="whatsapp"><h2>WhatsApp</h2><p><strong>Click-to-Chat</strong> (works now): the WhatsApp button on a lead opens WhatsApp with your template filled in. Templates and your business number are in Settings → WhatsApp. Placeholders: <code>{name}</code> <code>{property}</code> <code>{business_number}</code>.</p>'
+        . '<p><strong>Business API</strong> (optional): add your Meta Phone Number ID, token and template name in Settings → WhatsApp, then press Test Connection. Leads must be <em>Opted in</em> before template messages are sent.</p></section>';
+
+    echo '<section class="card" id="automations"><h2>Automations</h2><p>Automations do repeat work for you: assign new leads, send reminders, chase no-response leads, rescue rejected leads. Open <em>Automations</em>, press <em>Edit</em> on a preset or <em>New Workflow</em>.</p>';
+    mycrms_guide_shot('workflow.jpg','Visual workflow: a trigger, then linked steps with arrows. Click a step to edit it.');
+    echo '<ol><li>Click a step to edit it in the panel under the canvas. Drag steps to move them. <em>Auto-arrange</em> tidies the layout.</li>'
+        . '<li><em>Add Step</em> adds a step after the selected one. Yes / No branches are green and red lines.</li>'
+        . '<li>The green or yellow bar under the toolbar tells you what is still missing.</li>'
+        . '<li>Press <strong>Validate</strong>, then <strong>Test (Dry Run)</strong> — a dry run changes nothing. Press <strong>Publish</strong> only when happy.</li></ol>'
+        . '<div class="guide-tip">Safety built in: loop limits, quiet hours (9am–8pm) for messages, opt-out respect, a 7-day cap on marketing messages and an audit log.</div></section>';
+
+    echo '<section class="card" id="settings"><h2>Settings and updates (Owner)</h2><ul>'
+        . '<li><strong>General:</strong> company name, logo, business type (Broker, Developer or both).</li>'
+        . '<li><strong>WhatsApp, Webhooks, Call App:</strong> described above. The webhook sends portal / ad leads into the CRM using a secret key.</li>'
+        . '<li><strong>Updates:</strong> <em>Check for Updates</em> compares your version with the latest GitHub release. Update from WordPress → Plugins.</li>'
+        . '<li><strong>Danger Zone:</strong> data is kept when the plugin is removed unless you tick the delete option.</li></ul></section>';
+
+    echo '<section class="card" id="security"><h2>Security and privacy</h2><ul>'
+        . '<li>Every screen and save checks your role. Sales users cannot open other people’s leads.</li>'
+        . '<li>Phone recordings are stored in a private folder and played only through a logged-in, permission-checked link.</li>'
+        . '<li>Phone app tokens are stored as hashes; pairing codes are single-use and expire in 15 minutes; pairing attempts are rate limited.</li>'
+        . '<li>Passwords and API secrets are never shown again after saving. Put secrets in <code>wp-config.php</code> for the strongest setup.</li>'
+        . '<li>Use HTTPS in production, strong unique passwords, and remove users who leave (Team → deactivate).</li></ul></section>';
+
+    echo '<section class="card" id="help"><h2>Troubleshooting</h2><div class="table-wrap"><table class="table"><thead><tr><th>Problem</th><th>Fix</th></tr></thead><tbody>'
+        . '<tr><td>A screen looks old after an update</td><td>Hard refresh: Cmd/Ctrl + Shift + R.</td></tr>'
+        . '<tr><td>Check for Updates fails</td><td>Check internet access from the server. A private repo needs a token in Settings → Advanced.</td></tr>'
+        . '<tr><td>“Duplicate phone number”</td><td>The lead exists. Open it from the message and update it instead.</td></tr>'
+        . '<tr><td>Cannot save as Rejected / Follow-Up</td><td>Fill the reason or date the form asks for.</td></tr>'
+        . '<tr><td>Phone app says invalid code</td><td>Codes expire in 15 minutes and work once. Generate a new one.</td></tr>'
+        . '<tr><td>Cannot see a lead</td><td>You only see leads assigned to you (or your team). Ask your manager.</td></tr></tbody></table></div></section>';
+
+    echo '<section class="card" id="api"><h2>Phone app API (developers)</h2><p class="muted">Base: <code>' . esc_html(rest_url('mycrm/v1/')) . '</code>. After pairing, send <code>X-CRM-Device-Token: &lt;token&gt;</code> on every call. Use HTTPS in production.</p>'
+        . '<div class="table-wrap"><table class="table"><thead><tr><th>Endpoint</th><th>Purpose</th></tr></thead><tbody>'
+        . '<tr><td><code>POST devices/pair</code> pairing_code, name</td><td>Returns device_token (once).</td></tr>'
+        . '<tr><td><code>GET devices/config</code></td><td>Recording folder, max size, allowed types.</td></tr>'
+        . '<tr><td><code>POST devices/heartbeat</code></td><td>Marks the phone online; returns config.</td></tr>'
+        . '<tr><td><code>POST devices/call-events</code> phone, direction, disposition, duration_seconds, called_at, provider_call_id, consent</td><td>Creates the call and timeline entry; returns call_id and matched lead.</td></tr>'
+        . '<tr><td><code>POST devices/recordings/upload</code> multipart: file + call_id (or provider_call_id)</td><td>Stores the audio privately and links it to the call. Max 25 MB.</td></tr></tbody></table></div>'
+        . '<pre>curl -X POST -H "X-CRM-Device-Token: TOKEN" \\
+  -F call_id=12 -F "file=@call.m4a" ' . esc_html(rest_url('mycrm/v1/devices/recordings/upload')) . '</pre></section>';
+    echo '</div></div>';
+}

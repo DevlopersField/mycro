@@ -24,6 +24,15 @@ foreach ($tables as $table) {
     $wpdb->query("DROP TABLE IF EXISTS `$name`"); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 }
 
+// Private call recordings.
+$upload = wp_upload_dir();
+$private = trailingslashit($upload['basedir']) . 'mycrm-private';
+if (is_dir($private)) {
+    $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($private, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+    foreach ($it as $f) { $f->isDir() ? @rmdir($f->getPathname()) : @unlink($f->getPathname()); }
+    @rmdir($private);
+}
+
 delete_option('mycrm_settings');
 delete_option('mycrms_version');
 wp_clear_scheduled_hook('mycrms_daily_report');

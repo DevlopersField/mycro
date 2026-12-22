@@ -1,4 +1,42 @@
-# MyCRM QA Report — v1.8.8 (live browser QA, Owner session)
+# MyCRM QA Report — v1.9.2 (call recording + security review)
+
+## Call recording companion — live end-to-end test (REST + browser)
+| Test | Result |
+|---|---|
+| Pair with wrong code | 403 generic message — Pass |
+| Re-use a pairing code | Rejected — Pass |
+| Device endpoint with no token | 401 — Pass |
+| call-events creates call + timeline entry | Pass (after DB fix) |
+| Upload .php file | Rejected (allow-list) — Pass |
+| Upload for unknown / other device's call | 404 — Pass |
+| Upload valid WAV | Stored privately, linked to call — Pass |
+| Direct URL to private folder | 403 — Pass |
+| Stream while logged out | 400 (no nopriv action) — Pass |
+| Stream logged in: 200 audio/wav, nosniff, no-store; Range -> 206 | Pass |
+| Lead page shows audio player + timeline row | Pass |
+| Call Reports counts recording | Pass |
+
+## Security review (v1.9.x)
+| Area | Check | Result |
+|---|---|---|
+| AuthZ | 45+ admin-post/ajax handlers: nonce + capability + ownership | Pass |
+| AuthZ | Recording player: login, not Channel Partner, owner/manager/caller/lead-scope | Pass |
+| Device auth | Token stored as SHA-256; revoke clears token; pairing code single-use, 15 min | Pass |
+| Brute force | /devices/pair rate-limited (8 / 15 min / IP); uploads 120 / h / device | Added |
+| Uploads | Extension allow-list, finfo MIME check, 25 MB cap, random filename, private dir, path traversal guard (realpath + basename) | Pass |
+| Injection | All variable SQL via $wpdb->prepare; no eval/exec/unserialize | Pass |
+| XSS | Output escaped; guide content is static | Pass |
+| Privacy | Settings secrets masked; recordings no-store; uninstall deletes recordings when opted in | Pass |
+| Transport | HTTPS warning shown on Call App page when site is not HTTPS | Added |
+| Removed risk | /devices/recordings/complete let a device attach any URL to any call | Disabled (410) |
+| Infra note | Nginx servers should also block /wp-content/uploads/mycrm-private/ (Apache uses .htaccess) | Documented |
+
+## DB upgrade bug (P0)
+`dbDelta` reads one column per line. Table SQL had several columns per line, so columns after the first on a line were never added on upgrade (calls.consent, device_id; plus noise on wp_crm_media). Fixed with `mycrms_dbdelta()` that normalises every definition. Verified: calls now has recording_file, consent, device_id; no SQL errors in log.
+
+---
+
+# Earlier: v1.8.8 (live browser QA, Owner session)
 
 Live run: 20 routes HTTP 200, no PHP notices; no horizontal overflow at 360/768/1440 on 18 screens; console clean on Automations.
 

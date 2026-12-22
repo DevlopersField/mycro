@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.8.8
+Stable tag: 1.9.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,14 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.9.2 =
+* New: Call Recording App page (/crm/call-app/): APK download slot, pairing code, recording-folder path, connected phones with Disconnect, latest recordings.
+* New: phone recordings upload (multipart) to a PRIVATE folder; played only through a permission-checked, Range-capable link.
+* New: Settings -> Call App tab (recording folder path + APK URL). Device config endpoint; heartbeat returns config.
+* New: Guide page (/crm/guide/) with screenshots, linked from Settings and the sidebar.
+* Fix (P0): database upgrades silently skipped columns (dbDelta needs one column per line) - calls.consent/device_id/recording_file missing, call-events failed. All tables now normalised.
+* Security: pairing rate limit, recording upload ownership + type + size checks, deprecated URL-injection endpoint, uninstall removes private recordings.
 
 = 1.8.8 =
 * UI (P1): every filter input/select was ~150px tall (flex-basis bug in column labels). Fixed globally.
