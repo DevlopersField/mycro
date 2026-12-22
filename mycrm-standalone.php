@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.12.0
+ * Version: 1.12.1
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.12.0');
+define('MYCRMS_VERSION', '1.12.1');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -961,7 +961,7 @@ function mycrms_shell_open(string $page): void {
     }
     echo '</nav><div class="version-tag">Version ' . esc_html(MYCRMS_VERSION) . '</div><div class="side-user profile-footer"><a class="side-profile" href="' . esc_url(mycrms_url('profile')) . '">' . mycrms_avatar_html($user, 40) . '<span class="profile-meta"><strong>' . esc_html($user->display_name) . '</strong><small>' . esc_html(mycrms_designation_label()) . '</small></span></a>'
         . '<a class="profile-logout" href="' . esc_url(wp_logout_url(mycrms_url('login'))) . '" title="Logout" aria-label="Logout">' . mycrms_icon('logout') . '<span>Logout</span></a></div></aside>';
-    echo '<main class="main" id="crm-main"><header class="topbar"><form class="top-search" method="get" action="' . esc_url(mycrms_url('leads')) . '">';
+    echo '<main class="main" id="crm-main"><header class="topbar"><button type="button" class="icon-btn topbar-back" id="crm-back" aria-label="Go back" title="Back">' . mycrms_icon('chevron-left') . '</button><form class="top-search" method="get" action="' . esc_url(mycrms_url('leads')) . '">';
     echo mycrms_icon('search') . '<label class="sr-only" for="global-search">Search leads</label>'
         . '<input id="global-search" type="search" name="q" placeholder="Search name, phone, city…" value="'
         . esc_attr(mycrms_request_text($_GET, 'q')) . '"></form>';

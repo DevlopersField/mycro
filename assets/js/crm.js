@@ -778,3 +778,17 @@ fit();window.addEventListener('resize',fit);})();
   });
   document.querySelectorAll('[data-log]').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();f.scrollIntoView({behavior:'smooth',block:'center'});var n=field('notes'); if(n) n.focus({preventScroll:true});});});
 })();
+
+/* v1.12.1 back button */
+(function(){
+  var b=document.getElementById('crm-back'); if(!b) return;
+  var home=(document.querySelector('.sidebar a[href]')||{}).href||'/crm/';
+  var path=location.pathname.replace(/\/+$/,'');
+  var isHome=/\/crm$/.test(path);
+  if(isHome){ b.hidden=true; return; }
+  b.addEventListener('click',function(){
+    var ref=document.referrer, same=false;
+    try{ same=ref&&new URL(ref).origin===location.origin; }catch(e){}
+    if(same && history.length>1){ history.back(); } else { location.href=home; }
+  });
+})();

@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.12.0
+Stable tag: 1.12.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,9 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+
+= 1.12.1 =
+* Back button at the top-left of every CRM screen: goes back one page, or to the dashboard if there is no earlier page. Hidden on the dashboard.
 
 = 1.12.0 =
 * Faster call logging on the lead page: one-tap outcome chips, call length chips, follow-up chips (Today 6 pm / Tomorrow 11 am / In 3 days / Next week), the recording fields tucked under "More", a sticky Call | WhatsApp | Log call bar on phones, and the call length is filled in automatically when you come back from a phone call.

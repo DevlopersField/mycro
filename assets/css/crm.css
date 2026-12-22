@@ -753,3 +753,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
   .lead-actionbar .btn{flex:1;min-height:46px}
 }
 [data-theme=dark] .qchips .chip{background:#1b1632;border-color:#3a3160}[data-theme=dark] .lead-actionbar{background:#1b1632;border-color:#3a3160}
+
+/* Topbar back button v1.12.1 */
+.topbar-back{flex:0 0 auto;margin-right:8px}
+.topbar-back[hidden]{display:none}
+@media(max-width:900px){.topbar-back{width:44px;height:44px}}
