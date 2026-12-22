@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.9.6
+ * Version: 1.9.7
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.9.6');
+define('MYCRMS_VERSION', '1.9.7');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -3843,7 +3843,7 @@ function mycrms_automation_editor(?int $id): void {
         'config'=>['target'=>'assignee','title'=>'New lead','body'=>'Call {name}'],'next'=>'done'],
         ['id'=>'done','type'=>'end','config'=>[],'next'=>'']]], JSON_PRETTY_PRINT);
     echo '<div class="page-head"><div><h1>' . ($workflow ? 'Edit Workflow' : 'New Workflow') . '</h1>'
-        . '<p class="subtitle">Visual workflow: click a step to edit it, drag to move, use the arrows to follow the flow. Always Dry Run before Publish.</p></div><a class="btn btn-ghost" href="'
+        . '<p class="subtitle">Visual workflow: press + on a line to insert a step, + at a branch end to add one, click a step to edit, drag to move, Ctrl+scroll to zoom. Always Dry Run before Publish.</p></div><a class="btn btn-ghost" href="'
         . esc_url(mycrms_url('automations')) . '">Back</a></div>';
     echo '<form class="card" method="post" action="' . esc_url(admin_url('admin-post.php')) . '" id="workflow-form">'
         . '<input type="hidden" name="action" value="mycrms_save_workflow">'
