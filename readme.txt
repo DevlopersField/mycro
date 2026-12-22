@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.12.1
+Stable tag: 1.13.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,11 @@ No. Click-to-Chat works immediately. The Business API connection is optional and
 No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
 
 == Changelog ==
+= 1.13.0 =
+* Security: deactivated users are logged out and phone tokens revoked at once; Owners cannot edit each other or administrators; pairing codes limited to active Team Leader/Sales users; per-account login throttle; webhook key hidden after first view; settings no longer autoload; XML-RPC off; recordings from manual call logs stored privately; recording playback checks lead access.
+* Fixes: closing a lead cancels its pending reminders; follow-up dates must be in the future; Site Visit Done needs a scheduled visit; deleting a lead removes its automation runs, notifications and recordings; CSV import and webhook leads now start automations and notify the assignee; bulk assign skips leads already owned and sends one alert; paused automations stop; closed leads get no automated messages; failed emails are not logged as sent; WhatsApp number cleanup; calendar and dashboard visit counts only count scheduled visits.
+* Performance: new database indexes; heavy backfill runs once per version.
+
 
 = 1.12.1 =
 * Back button at the top-left of every CRM screen: goes back one page, or to the dashboard if there is no earlier page. Hidden on the dashboard.

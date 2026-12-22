@@ -16,10 +16,13 @@
         return (el.type==='checkbox'||el.type==='radio')?(el.checked?'1':'0'):el.value;}).join('\u0001');
       var n0=document.getElementById('unsaved-note');if(n0)n0.hidden=true;
     }
-    form.addEventListener('submit',function(){
+    form.addEventListener('submit',function(e){
       var btn=form.querySelector('button[type="submit"],input[type="submit"]');
-      if(btn&&!form.hasAttribute('data-no-loading')){btn.classList.add('is-loading');btn.disabled=true;}
+      if(btn&&!form.hasAttribute('data-no-loading')){
+        setTimeout(function(){ if(e.defaultPrevented) return; btn.classList.add('is-loading');btn.disabled=true; },0); // skip when a confirm() or validation cancelled the submit
+      }
     });
+    window.addEventListener('pageshow',function(ev){ if(ev.persisted){form.querySelectorAll('button.is-loading').forEach(function(b){b.classList.remove('is-loading');b.disabled=false;});} });
     form.addEventListener('input',function(e){if(!e.isTrusted)return;
       var note=document.getElementById('unsaved-note');
       var isSettings=!!form.querySelector('input[name="action"][value="mycrms_save_settings"]');
@@ -226,6 +229,9 @@
     document.getElementById('stage-date-wrap').style.display=
       (stage==='follow_up'||stage==='site_visit_scheduled')?'flex':'none';
     document.getElementById('stage-deal-wrap').style.display=stage==='booked'?'flex':'none';
+    dialog.returnValue='';
+    ['stage-date','stage-deal'].forEach(function(id){var el=document.getElementById(id);if(el)el.value='';});
+    var rs=document.getElementById('stage-reason');if(rs)rs.selectedIndex=0;
     dialog.showModal();
   }
   if(dialog){
@@ -263,6 +269,7 @@
     col.addEventListener('drop',function(e){
       e.preventDefault();col.classList.remove('drag-over');
       if(!dragged) return;
+      if(dragged.closest('.kanban-col')===col){dragged=null;return;}
       requestStage(dragged.getAttribute('data-lead'),col.getAttribute('data-stage'),dragged,col);
     });
   });
@@ -411,7 +418,7 @@ var ICON={triggers:'⚡',conditions:'⑂',waits:'⏱',actions:'▶',end:'■'};
 var EDGES=['next','yes','no','timeout_next'];
 function kindOf(t){for(var k in REG){if(REG[k].indexOf(t)>-1)return k;}return 'actions';}
 function pretty(t){return String(t||'').replace(/_/g,' ');}
-function parse(){try{var x=JSON.parse(ta.value);if(!x||typeof x!=='object')throw 0;if(!Array.isArray(x.nodes))x.nodes=[];if(!x.trigger)x.trigger={type:'lead_created'};x.version=1;return x;}catch(e){return {version:1,trigger:{type:'lead_created'},nodes:[]};}}
+function parse(strict){try{var x=JSON.parse(ta.value);if(!x||typeof x!=='object')throw 0;if(!Array.isArray(x.nodes))x.nodes=[];if(!x.trigger)x.trigger={type:'lead_created'};x.version=1;x.nodes.forEach(function(n){if(n&&Array.isArray(n.cases))n.cases=Object.assign({},n.cases);if(n&&Array.isArray(n.config))n.config=Object.assign({},n.config);});return x;}catch(e){if(strict)return null;return {version:1,trigger:{type:'lead_created'},nodes:[]};}}
 function save(){ta.value=JSON.stringify(g,null,2);}
 function byId(id){for(var i=0;i<g.nodes.length;i++)if(g.nodes[i].id===id)return g.nodes[i];return null;}
 function outs(n){var o=[];EDGES.forEach(function(k){if(n[k])o.push([k,n[k]]);});
@@ -442,7 +449,7 @@ function outlets(n){var o=[];
 function getOut(n,k){return k.indexOf('case:')===0?(n.cases||{})[k.slice(5)]:n[k];}
 function setOut(n,k,v){if(k.indexOf('case:')===0){n.cases=n.cases||{};n.cases[k.slice(5)]=v;}else n[k]=v;}
 function mk(type){var n={id:type+'_'+Math.random().toString(36).slice(2,6),type:type,config:type==='wait_delay'?{hours:1}:{},next:''};if(type==='if_else'){n.yes='';n.no='';}if(type==='switch')n.cases={};return n;}
-function done(n){sel=n.id;layout(true);save();render();}
+function done(n){sel=n.id;layout(false);save();render();}
 function insertOnEdge(src,k,type){var t=getOut(src,k),n=mk(type);
  if(type==='if_else')n.yes=t||'';else if(type!=='end'&&type!=='goal')n.next=t||'';
  setOut(src,k,n.id);g.nodes.push(n);done(n);}
@@ -687,7 +694,7 @@ function addNode(after){
 var add=document.getElementById('add-node');
 if(add)add.addEventListener('click',function(){addNode(sel&&sel!=='__t'?byId(sel):null);});
 var ar=document.getElementById('arrange-nodes');if(ar)ar.addEventListener('click',function(){layout(true);save();render();});
-ta.addEventListener('change',function(){g=parse();render();});
+ta.addEventListener('change',function(){var x=parse(true);if(!x){ta.classList.add('invalid');window.mycrmToast&&window.mycrmToast('That JSON is not valid, so it was not applied. Your workflow is unchanged.','error');return;}ta.classList.remove('invalid');g=x;render();});
 var form=document.getElementById('workflow-form');if(form)form.addEventListener('submit',function(){save();});
 initWrap();buildPalette();g=parse();if(g.nodes.length&&!sel)sel='__t';render();
 })();
