@@ -2,14 +2,14 @@
 /**
  * Plugin Name: MyCRM - Real Estate CRM
  * Description: Full real-estate CRM (Broker + Developer) as a WordPress plugin with a proper standalone frontend at /crm/. Leads, funnel, bulk assign, follow-ups, site visits, call records + recording, WhatsApp, property/project inventory, team roles by level, CSV import, lead webhook.
- * Version: 1.7.7
+ * Version: 1.7.8
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: MyCRM
  * Text Domain: mycrm-standalone
  */
 if (!defined('ABSPATH')) { exit; }
-define('MYCRMS_VERSION', '1.7.7');
+define('MYCRMS_VERSION', '1.7.8');
 define('MYCRMS_PATH', plugin_dir_path(__FILE__));
 define('MYCRMS_URL', plugin_dir_url(__FILE__));
 
@@ -898,8 +898,8 @@ function mycrms_shell_open(string $page): void {
         . '<a class="profile-logout" href="' . esc_url(wp_logout_url(mycrms_url('login'))) . '" title="Logout" aria-label="Logout">' . mycrms_icon('logout') . '<span>Logout</span></a></div></aside>';
     echo '<main class="main" id="crm-main"><header class="topbar"><form class="top-search" method="get" action="' . esc_url(mycrms_url('leads')) . '">';
     echo mycrms_icon('search') . '<label class="sr-only" for="global-search">Search leads</label>'
-        . '<input id="global-search" type="search" name="s" placeholder="Search name, phone, city…" value="'
-        . esc_attr(mycrms_request_text($_GET, 's')) . '"></form>';
+        . '<input id="global-search" type="search" name="q" placeholder="Search name, phone, city…" value="'
+        . esc_attr(mycrms_request_text($_GET, 'q')) . '"></form>';
     global $wpdb;
     $unread = (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM ' . mycrms_table('notifications')
         . ' WHERE user_id=%d AND is_read=0', get_current_user_id()));
@@ -1664,7 +1664,7 @@ function mycrms_page_dashboard(): void {
 /* ---------------- Leads list / form ---------------- */
 function mycrms_page_leads(): void {
     global $wpdb;
-    $s = mycrms_request_text($_GET, 's');
+    $s = mycrms_request_text($_GET, 'q');
     $stage = mycrms_request_key($_GET, 'stage', ''); $source = mycrms_request_key($_GET, 'source', '');
     $assigned = (int) ($_GET['assigned'] ?? 0); $city = mycrms_request_text($_GET, 'city');
     $sort = mycrms_request_key($_GET, 'sort', 'newest'); $tag_filter = sanitize_key(mycrms_request_text($_GET, 'tag'));
@@ -1695,7 +1695,7 @@ function mycrms_page_leads(): void {
     if (mycrms_level() <= 2) { echo '<a class="btn btn-ghost" href="' . esc_url(mycrms_url('import')) . '">CSV Import</a> '; }
     echo '<a class="btn" href="' . esc_url(mycrms_url('leads/new')) . '">+ Add Lead</a></div></div>';
     echo '<form class="filters card" method="get" action="' . esc_url(mycrms_url('leads')) . '">';
-    echo '<label>Search<input type="search" name="s" placeholder="Name / phone / email" value="' . esc_attr($s) . '"></label>';
+    echo '<label>Search<input type="search" name="q" placeholder="Name / phone / email" value="' . esc_attr($s) . '"></label>';
     echo '<label>Stage'; mycrms_select('stage', mycrms_stages(), $stage, 'All Stages'); echo '</label>';
     echo '<label>Source'; mycrms_select('source', mycrms_sources(), $source, 'All Sources'); echo '</label>';
     if (mycrms_level() <= 3) {
@@ -1974,7 +1974,7 @@ function mycrms_page_lead_detail($lead): void {
 /* ---------------- Pipeline ---------------- */
 function mycrms_page_pipeline(): void {
     global $wpdb; [$where, $args] = mycrms_scope_where();
-    $search = mycrms_request_text($_GET, 's');
+    $search = mycrms_request_text($_GET, 'q');
     $assigned = (int) ($_GET['assigned'] ?? 0);
     $conds = [$where];
     if ($search !== '') {
@@ -2328,7 +2328,7 @@ function mycrms_property_share_btn($p): string {
 }
 function mycrms_page_properties(): void {
     global $wpdb;
-    $s = mycrms_request_text($_GET, 's'); $status = mycrms_request_key($_GET, 'status', '');
+    $s = mycrms_request_text($_GET, 'q'); $status = mycrms_request_key($_GET, 'status', '');
     $conds = ['1=1']; $args = [];
     if ($s !== '') { $like = '%' . $wpdb->esc_like($s) . '%'; $conds[] = '(title LIKE %s OR location LIKE %s OR city LIKE %s OR project_name LIKE %s)'; array_push($args, $like, $like, $like, $like); }
     if (in_array($status, ['available','sold','rented'], true)) { $conds[] = 'status=%s'; $args[] = $status; }

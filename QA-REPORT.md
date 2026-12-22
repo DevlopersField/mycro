@@ -628,3 +628,6 @@ Date: 21 December 2026
 
 # MyCRM v1.7.6 QA
 - AJAX update check 5s fail-safe JSON. No schema/remote on plugins.php. PHP/JS pass.
+
+# MyCRM v1.7.8 QA
+- Search param q fix, sticky shell, controls/toggles/filters/pipeline responsive polish. Live QA pending.

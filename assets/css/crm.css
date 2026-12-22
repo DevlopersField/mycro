@@ -425,3 +425,15 @@ label.check,.check{display:flex;flex-direction:row;align-items:center;gap:9px;mi
 #update-check-status{font-size:13px}
 @media(max-width:760px){.filters{grid-template-columns:1fr 1fr}}
 @media(max-width:430px){.filters{grid-template-columns:1fr}}
+
+/* v1.7.8 UI/UX QA */
+.topbar{position:sticky;top:0;z-index:50}
+.main{max-width:1440px;width:100%;margin:0 auto}
+input[type="checkbox"],input[type="radio"]{width:18px;height:18px;flex:0 0 18px;accent-color:var(--brand)}
+select,input[type="date"],input[type="month"],input[type="file"]{min-height:42px}
+.filters{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+.switch{display:flex;align-items:center;gap:10px}
+.kanban{display:flex;overflow-x:auto;flex-wrap:nowrap;padding-bottom:8px}
+.kanban>*{flex:0 0 280px}
+@media(max-width:768px){.filters{grid-template-columns:1fr 1fr}.main{padding:14px}}
+@media(max-width:430px){.filters{grid-template-columns:1fr}}
