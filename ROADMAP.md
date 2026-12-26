@@ -20,7 +20,7 @@ Included: proper CRM, Broker + Developer, five role levels, security hardening, 
 optional WhatsApp Business API connection, profile/designations, targets/progress, call reports,
 UI/UX polish, audit log, and QA report.
 
-Current gate: install v1.4.0 on leadcrm.local/staging and re-audit every screen live, including Reports
+Current gate: install v1.4.0 on a staging site and re-audit every screen live, including Reports
 no-overflow widths, Profile/avatar/secrets, target empty states, toasts, accessibility, dark mode,
 profile security, caller restrictions, targets/call-report reconciliation, roles, WhatsApp, recording,
 email delivery, mobile layout, and upgrade data preservation.

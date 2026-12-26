@@ -1,0 +1,51 @@
+/* Guide page: search box (assets/js/guide.js) and setup checklist. Loaded only on the Guide. */
+.gds{--gds-top:84px;position:sticky;top:var(--gds-top);z-index:25;margin:0 0 16px}
+.gds[hidden],.gds [hidden]{display:none}
+.gds-box{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 4px 0 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--muted);box-shadow:0 0 0 6px var(--bg),var(--shadow)}
+.gds-box:focus-within{border-color:var(--brand);outline:2px solid var(--brand);outline-offset:1px}
+.gds .gds-box input[type=search]{flex:1 1 auto;min-width:0;width:auto;min-height:44px;margin:0;padding:0!important;border:0!important;outline:0!important;background:transparent!important;box-shadow:none!important;color:var(--ink);font-size:16px;-webkit-appearance:none;appearance:none}
+.gds .gds-box input[type=search]::placeholder{color:var(--muted);opacity:1}
+.gds .gds-box input[type=search]::-webkit-search-cancel-button{display:none}
+.gds .gds-clear{flex:0 0 44px;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:10px;background:transparent;box-shadow:none;color:var(--ink);font-size:24px;line-height:1;cursor:pointer}
+.gds .gds-clear:hover{background:var(--brand-soft)}
+.gds .gds-clear:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.gds-list{position:absolute;left:0;right:0;top:54px;max-height:min(60vh,460px);max-height:min(60dvh,460px);overflow-y:auto;overscroll-behavior:contain;padding:6px;border:1px solid var(--border);border-radius:12px;background:var(--surface);box-shadow:0 14px 34px rgba(15,20,40,.24)}
+.gds-row{display:grid;gap:2px;min-height:44px;padding:9px 12px;border-radius:9px;color:var(--ink);cursor:pointer;overflow-wrap:anywhere}
+.gds-row:hover,.gds-row[aria-selected=true]{background:var(--brand-soft)}
+.gds-row[aria-selected=true]{outline:2px solid var(--brand);outline-offset:-2px}
+.gds-title{font-weight:700}
+.gds-in{font-size:12.5px;font-weight:600;color:var(--muted)}
+.gds-text{font-size:13.5px;color:var(--muted)}
+.gds-status{margin:0;font-size:13.5px;color:var(--muted)}
+.gds.is-on .gds-status{margin-top:6px;padding:4px 14px;border-radius:8px;background:var(--bg)}
+.mycrm mark.gds-mark{padding:0 1px;border-radius:3px;background:#ffe58a;color:#1d1600}
+html[data-theme="dark"] mark.gds-mark{background:#f5c84b;color:#1d1600}
+.guide-body .gds-hide,.guide-toc a.gds-hide{display:none!important}
+.guide-body .gds-flash{border-radius:8px;animation:gds-flash 2s ease-out}
+@keyframes gds-flash{0%,45%{background:var(--brand-soft);box-shadow:0 0 0 6px var(--brand-soft)}100%{background:transparent;box-shadow:0 0 0 6px transparent}}
+@media(prefers-reduced-motion:reduce){.guide-body .gds-flash{animation:none;outline:2px solid var(--brand);outline-offset:4px}}
+.guide-body [tabindex="-1"]:focus{outline:none}
+/* Jumps stop below the app bar and the search box. */
+.content .guide-body section,.content .guide-body :is(h3,li,p,tr,summary,figcaption,pre,.guide-note,.guide-tip){scroll-margin-top:var(--gds-jump,190px)}
+.guide-layout .guide-toc{top:154px}
+.gds.is-on+.guide-layout .guide-toc{top:182px}
+/* Block, not flex: a highlighted word would otherwise split the heading into columns. */
+.guide-body h2 .guide-head{display:block;position:relative;padding-right:32px}
+.guide-body h2 .guide-head::after{position:absolute;right:0;top:50%;margin-top:-7px}
+@media(min-width:901px){.guide-layout .guide-toc{max-height:calc(100vh - 180px)}}
+
+.guide-body .gds-steps{padding:0;margin:8px 0 14px;list-style:none;counter-reset:gds}
+.gds-steps li{counter-increment:gds;padding:6px 0;border-top:1px solid var(--line);line-height:1.5}
+.gds-steps li:first-child{border-top:0}
+.guide-body .gds-steps .gds-tick{display:flex;flex-direction:row;font-size:15px;color:var(--ink);align-items:center;gap:10px;min-height:44px;margin:0;cursor:pointer}
+.gds-steps .gds-tick strong::before{content:counter(gds) ". "}
+.gds-steps li>span{display:block;padding-left:32px;color:var(--muted)}
+.gds-steps a{display:inline-block;padding:4px 0;font-weight:650;white-space:nowrap}
+
+@media(max-width:900px){
+  .content .gds{--gds-top:var(--bar-h,64px);margin-bottom:12px}
+  .content .guide-layout .guide-toc{position:static}
+  .content .guide-body{--gds-jump:105px}
+}
+@media(max-width:768px){.gds-list{max-height:min(50vh,420px);max-height:min(50dvh,420px)}}
+@media print{.gds{display:none!important}}

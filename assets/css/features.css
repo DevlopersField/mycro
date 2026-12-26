@@ -1,0 +1,25 @@
+/* Matching shortlist, saved views, visit outcomes. */
+.match-item{display:flex;flex-direction:row;align-items:flex-start;gap:8px;min-width:0;margin:0}
+.match-item input{width:20px;flex:0 0 20px;margin-top:4px}
+.match-item small{display:block}
+.saved-views{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+.view-chip{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;background:var(--surface);max-width:100%}
+.view-chip.active{background:var(--brand-soft)}
+.view-chip a{padding:8px 4px 8px 14px;overflow-wrap:anywhere}
+.view-chip form{margin:0}
+.view-chip button{border:0;background:none;color:inherit;cursor:pointer;min-width:36px;min-height:36px;font-size:18px}
+.view-save{display:flex;flex-direction:row;gap:6px;align-items:center;margin:0}
+.view-save input{width:180px;max-width:50vw}
+.visit-more{margin-top:8px}
+.visit-more .row-actions{flex-wrap:wrap}
+.actions-card details.more>summary,.visit-more>summary{cursor:pointer;padding:8px 0;min-height:36px}
+/* WhatsApp Queue. */
+.wa-progress progress{display:block;width:100%;height:10px;margin-top:8px;accent-color:var(--wa)}
+.wa-item header{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.wa-item header small{flex:1 0 100%}
+.wa-item .wa-text{background:var(--surface-2);border-radius:12px;padding:10px 12px;overflow-wrap:anywhere}
+.wa-actions{display:flex;flex-wrap:wrap;gap:8px}
+.wa-actions form{margin:0}
+.wa-actions .btn{min-height:44px}
+.wa-item.is-opened{border-color:var(--wa);box-shadow:0 0 0 2px var(--wa)}
+@media (max-width:640px){.wa-actions>a,.wa-actions>button{flex:1 0 100%;justify-content:center;text-align:center}}

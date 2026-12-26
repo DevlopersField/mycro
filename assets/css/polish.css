@@ -1,0 +1,536 @@
+/* Desktop QA polish. Loaded after crm.css, premium.css, features.css and charts.css. */
+
+/* Header search: wide enough for its placeholder. */
+@media(min-width:769px){
+  .topbar .top-search{min-width:300px}
+  .topbar .top-search input[type=search]{flex:1 1 auto;width:100%;min-width:0;text-overflow:ellipsis}
+}
+
+/* Pipeline: whole columns only, so none is cut at the edge; stage jump list with arrows. */
+.kb-arrow{display:none}
+@media(min-width:769px){
+  .kanban{--kb-cols:2;scroll-snap-type:x proximity}
+  .kanban>*{flex:0 0 calc((100% - (var(--kb-cols) - 1) * 14px) / var(--kb-cols));min-width:0;scroll-snap-align:start}
+  .stage-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 12px}
+  .stage-chips button{min-height:34px;padding:4px 12px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-family:inherit;font-weight:700;font-size:12.5px;cursor:pointer}
+  .stage-chips button[aria-current="true"]{background:var(--brand-fill);border-color:var(--brand-fill);color:#fff}
+  .stage-chips .kb-arrow{display:inline-block;min-width:38px;font-size:17px}
+}
+@media(min-width:1100px){.kanban{--kb-cols:3}}
+@media(min-width:1400px){.kanban{--kb-cols:4}}
+@media(min-width:1700px){.kanban{--kb-cols:5}}
+
+/* Lead detail: profile and timeline stay in view while the long Actions column scrolls. */
+@media(min-width:1101px){
+  .lead-grid>section.card{position:sticky;top:88px;max-height:calc(100vh - 104px);overflow-y:auto}
+}
+/* Lead detail, wide screens: Actions takes the spare width and flows in two columns. */
+@media(min-width:1440px){
+  .lead-grid{grid-template-columns:minmax(240px,1fr) minmax(0,1.3fr) minmax(0,1.8fr)}
+  .actions-card{columns:2 260px;column-gap:24px}
+  .actions-card>*{break-inside:avoid}
+  .actions-card>h2{column-span:all}
+  .actions-card>h3,.actions-card>hr{break-after:avoid}
+}
+/* Leads filters: date fields wide enough for "dd/mm/yyyy" and the picker icon. */
+@media(min-width:901px){
+  .filters.leads-filters input[type=date]{padding-inline:8px}
+}
+@media(min-width:1600px){
+  .filters.leads-filters>label:has(>input[type=date]){flex:0 0 165px}
+}
+/* Funnel figures stay clear of the floating Help button. */
+@media(min-width:769px) and (max-width:1279px){.mc-funnel .mc-val,.funnel-row b{padding-right:44px}}
+/* "Call Records" sits clear above the timeline rail. */
+.timeline-item+h3{position:relative;z-index:1;margin-top:22px;background:var(--surface);line-height:1.6}
+
+/* Bulk bar: "Select all" is a plain checkbox. */
+.bulk-bar .bulk-all{display:flex;flex-direction:row;align-items:center;gap:8px;min-height:44px;margin:0;cursor:pointer;font-weight:600}
+.bulk-bar .bulk-all input[type=checkbox]{margin:0}
+
+/* Filter rows. */
+.fu-assigned{max-width:360px}
+.filters:has(>.fu-assigned){grid-template-columns:minmax(0,360px) auto;justify-content:start}
+.page-head .export-group{display:flex;gap:8px;flex-wrap:wrap}
+@media(min-width:1400px){
+  .filters.call-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));align-items:end}
+  .filters.call-filters>label{min-width:0}
+  .filters.call-filters>.btn{width:100%;justify-content:center}
+}
+@media(max-width:768px){.filters:has(>.fu-assigned){grid-template-columns:1fr}}
+
+/* Automations. */
+.wf-gallery{grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));min-width:0}
+.wf-template,.wf-template>*{min-width:0;max-width:100%}
+.wf-template{overflow-wrap:anywhere}
+td.wf-state{white-space:nowrap}
+/* Booking milestones: label and value never run together ("Token Not recorded"). */
+.milestone-label{margin-right:8px}
+
+/* Profile notification toggles use the whole card. */
+[data-tab-panel="notifications"] .switch{max-width:none}
+
+/* ---- Lead page: More actions and danger zone ---- */
+.lead-more{margin-top:16px}
+.lead-more>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;list-style:none;min-height:44px}
+.lead-more>summary::-webkit-details-marker{display:none}
+.lead-more>summary small,.action-row small{display:block;color:var(--muted);font-weight:500;font-size:13px;overflow-wrap:anywhere}
+.lead-more>summary .icon{transition:transform .2s ease}
+.lead-more[open]>summary .icon{transform:rotate(180deg)}
+.action-list{margin-top:8px}
+.action-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-top:1px solid var(--line)}
+.action-row>.btn,.action-row>form .btn{min-width:96px;justify-content:center}
+.action-row>form{margin:0;flex:0 0 auto}
+.lead-more .danger-zone{margin-top:14px}
+.lead-more .danger-zone h3{margin:0 0 4px;color:var(--danger)}
+.lead-more .danger-zone .action-row{border-top:0;padding:6px 0 0}
+@media(max-width:480px){.lead-more .danger-zone .action-row{flex-direction:column;align-items:stretch}.lead-more .danger-zone .btn{width:100%;min-height:44px}}
+@media print{.sidebar,.topbar,.bottom-nav,.fab,.help-fab,.actions-card,.lead-more{display:none!important}}
+
+/* ---- Loading skeleton ---- */
+.content.is-loading>*:not(.sk-screen){display:none!important}
+.sk-screen{display:flex;flex-direction:column;gap:14px}
+.sk{border-radius:14px;background:linear-gradient(100deg,var(--surface) 30%,var(--line) 50%,var(--surface) 70%);background-size:220% 100%;border:1px solid var(--line);animation:sk-shine 1.2s linear infinite}
+.sk-title{height:32px;width:min(220px,55%);border-radius:10px}
+.sk-filter{height:64px}
+.sk-row{height:76px}
+.sk-kpi{height:120px}
+.sk-panel{height:320px}
+.sk-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.sk-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@keyframes sk-shine{from{background-position:120% 0}to{background-position:-100% 0}}
+@media(max-width:768px){.sk-grid{grid-template-columns:1fr 1fr}.sk-two{grid-template-columns:1fr}.sk-row{height:132px}.sk-panel{height:220px}}
+@media(prefers-reduced-motion:reduce){.sk{animation:none}}
+
+/* ---- QA round 4: overlaps, clipping, stray shapes ---- */
+/* Phones have no sidebar, so its collapse circle must not poke in from the left. */
+@media(max-width:900px){.sidebar .sidebar-toggle,body.sidebar-collapsed .sidebar .sidebar-toggle{display:none}}
+/* Add button leaves while the filter sheet is open. */
+body.sheet-open .fab,body.sheet-open .help-fab{display:none}
+/* Desktop Help button sits in the page gutter, clear of Copy buttons and counts. */
+@media(min-width:901px){.help-fab{right:2px;bottom:12px;width:32px;height:32px;font-size:16px}}
+/* Bulk bar: "More actions" stays on the first row until opened. */
+.bulk-bar.card{padding-block:10px}
+.bulk-bar details.more[open]{flex-basis:100%}
+.bulk-bar details.more>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+@media(max-width:768px){.bulk-bar details.more{flex-basis:100%}}
+/* More list scrolls inside the nav, above the profile footer, and never squashes. */
+.sidebar nav>*{flex-shrink:0}
+/* Pipeline stage jump list: one row, so the arrows stay at its two ends. */
+@media(min-width:769px){
+  .stage-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .stage-chips button{flex:0 0 auto;white-space:nowrap}
+  .stage-chips .kb-arrow{position:sticky;z-index:1}
+  .stage-chips .kb-arrow:first-child{left:0}
+  .stage-chips .kb-arrow:last-child{right:0}
+}
+.kanban-meta .avatar-none{flex:0 0 30px;width:30px;height:30px;border-radius:50%;border:1px dashed var(--control-line);display:inline-flex;align-items:center;justify-content:center}
+/* Site Visits and Follow-Ups tabs wrap on phones: no tab cut at the edge. */
+@media(max-width:768px){.content .tabs:has(>a[href*="tab="]){flex-wrap:wrap;overflow:visible}}
+/* Reset is destructive but secondary to Save. */
+.btn.ax-reset{color:var(--danger)}
+.lead-actionbar .btn-wa-off{opacity:.55;border-style:dashed}
+
+/* ---- Anything draggable shows a hand: open to grab, closed while dragging ---- */
+@media(hover:hover){
+  .kanban-card[draggable="true"],.flow-node,[draggable="true"]{cursor:grab}
+  .kanban-card[draggable="true"]:active,.kanban-card.dragging,.flow-node:active,.flow-node.dragging,[draggable="true"]:active{cursor:grabbing}
+  /* links and buttons on a draggable card keep the pointer */
+  [draggable="true"] a,[draggable="true"] button,[draggable="true"] select,.flow-node button{cursor:pointer}
+}
+/* Narrow windows: sheets that can be dragged closed show the hand on their header. */
+@media(max-width:900px){
+  .more-sheet,.help-panel .help-head,.filters.is-sheet .sheet-head,.wf-sheet-head,dialog[open] h2{cursor:grab}
+  .more-sheet:active,.help-panel .help-head:active,.filters.is-sheet .sheet-head:active,.wf-sheet-head:active,dialog[open] h2:active{cursor:grabbing}
+}
+
+/* ---- Guide: section list stays beside the text and follows the reading position ---- */
+/* overflow-x:hidden on html and body turns body into a scroll box, which stops position:sticky. */
+html body.mycrm:has(.guide-layout){overflow:visible;overflow-x:clip}
+@media(min-width:901px){
+  .guide-toc{max-height:calc(100vh - 200px);overflow-y:auto;overscroll-behavior:contain;flex-wrap:nowrap}
+  .guide-toc a{flex:0 0 auto}
+}
+.guide-toc a.is-here{background:var(--brand-soft);color:var(--brand);font-weight:700}
+
+/* Guide drop-down sections */
+.guide-panel[hidden]{display:none}
+.guide-body h2 .guide-head{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;box-shadow:none}
+.guide-body h2 .guide-head::after{content:"";flex:0 0 auto;width:9px;height:9px;margin-right:6px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .18s}
+.guide-body h2 .guide-head[aria-expanded="true"]::after{transform:rotate(225deg)}
+.guide-body h2 .guide-head:hover{color:var(--brand)}
+.guide-body h2 .guide-head:focus-visible{outline:2px solid var(--brand);outline-offset:4px;border-radius:6px}
+.guide-body section.is-closed>h2{margin-bottom:0}
+.guide-all{display:block;margin:0 0 12px auto}
+
+/* Global search: feedback before Enter. */
+.search-hint{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:80;display:block;width:100%;min-height:44px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer;box-shadow:var(--shadow);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.search-hint[hidden]{display:none}
+
+/* Sidebar "More": the open list fits a 900px-high screen; shorter screens scroll with a fade. */
+@media(min-width:901px){
+  .sidebar .nav-more-list .nav-item{min-height:30px;height:30px}
+  .sidebar nav.has-more-below{-webkit-mask-image:linear-gradient(#000 calc(100% - 28px),transparent);mask-image:linear-gradient(#000 calc(100% - 28px),transparent)}
+  /* Toasts stay above the Help button. */
+  .client-toasts{bottom:56px}
+}
+/* Lead detail: the pinned columns are only as tall as their content (max-height above), never an empty box. */
+/* A track behind each bar, so small counts read as a share of the whole. */
+.mc-bars .mc-track{background:color-mix(in srgb,var(--mc-grid) 60%,transparent);border-radius:4px}
+
+/* Wide tables on desktop: the Actions column stays visible while the rest scrolls sideways. */
+@media(min-width:769px){
+  .content .table-wrap .table{min-width:0}
+  .content .table-wrap:has(.row-actions){padding-right:0}
+  .content .table-wrap .table:has(.row-actions) tr>:last-child{position:sticky;right:0;z-index:1;padding-right:12px;background:var(--surface);box-shadow:-8px 0 8px -8px rgba(15,23,42,.25)}
+  .content .table-wrap .table:has(.row-actions) tbody tr:nth-child(even)>:last-child{background:var(--surface-2)}
+  .content .table-wrap .table:has(.row-actions) tbody tr:hover>:last-child{background:var(--brand-soft)}
+}
+/* Laptop widths: stack the Team buttons so the pinned column stays narrow. */
+@media(min-width:769px) and (max-width:1399px){
+  #team-table .row-actions{min-width:120px;flex-direction:column;align-items:stretch}
+}
+/* Small text that was below 4.5:1 contrast. */
+.sidebar .version-tag{color:#9aa4bd}
+.nav-badge{background:#cf2e36!important}
+span.pv-time{color:#54656f}
+html[data-theme="dark"] span.pv-time{color:#c3dcd6}
+/* Desktop: same scroll-box fix as the guide, so the app bar and the lead columns can stay pinned. */
+@media(min-width:901px){html body.mycrm:not(.sheet-open):not(.wf-sheet-open){overflow:visible;overflow-x:clip}}
+@media(min-width:769px) and (max-width:1399px){
+  .content .table-wrap .table :is(th,td){padding-left:5px;padding-right:5px;font-size:13px}
+  .content .table-wrap .table th{font-size:11px;letter-spacing:0}
+  .content .table-wrap .table audio{width:190px;max-width:100%}
+}
+
+/* ---- Phone layout fixes (320-430px) ---- */
+/* Funnel: keep the stage name readable; the counts wrap instead. */
+@media(max-width:480px){.mc-funnel li{grid-template-columns:minmax(6.5em,1fr) auto}}
+@media(max-width:768px){
+  /* Property cards: a button that does not fit moves to the next row instead of being cut. */
+  .content .prop-body .row-actions>.btn{flex:1 1 auto;justify-content:center;white-space:nowrap}
+  /* Team cards: the buttons use the full card width. */
+  .content .table#team-table tbody tr td:has(>.row-actions),#team-table td:has(>.row-actions){grid-column:1/-1}
+  #team-table .row-actions{min-width:0}
+  /* Button links in a table card: the text-link padding squashed them into a tall pill. */
+  .content .table td>a.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px}
+}
+/* Workflow counters: five columns are too narrow on the smallest phones. */
+@media(max-width:360px){
+  .content .table.t-workflow:not(.csv-preview .table) tbody tr{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .content .table.t-workflow tbody tr td.c-trigger{grid-column:span 2}
+  .content .table.t-workflow tbody tr td.c-status{grid-column:span 1}
+}
+/* summary{display:flex} removes the native triangle, so these drop-downs need their own arrow. */
+.card.step>details>summary::after{content:"";flex:0 0 auto;width:8px;height:8px;margin:0 6px 0 auto;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg)}
+.card.step>details[open]>summary::after{transform:rotate(225deg)}
+
+/* ---- Reports: period buttons, activity totals and day / week / month table ---- */
+.rp-chips{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;padding:2px;scrollbar-width:none}
+.rp-chips a{flex:0 0 auto;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);font-size:13px;font-weight:650;text-decoration:none}
+.rp-chips a:hover{border-color:var(--brand);color:var(--brand)}
+.rp-chips a.is-on{background:var(--brand-fill,var(--brand));border-color:var(--brand-fill,var(--brand));color:#fff}
+.rp-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+.rp-head h2,.rp-head .rp-chips{margin:0}
+.rp-title{margin:18px 0 2px}
+.rp-delta{display:block;margin-top:4px;color:var(--muted);font-weight:650}
+.rp-delta.is-up{color:#067647}
+.rp-delta.is-down{color:#b42318}
+[data-theme="dark"] .rp-delta.is-up{color:#6ce9a6}
+[data-theme="dark"] .rp-delta.is-down{color:#fda29b}
+.rp-table th:not(:first-child),.rp-table td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.rp-table tfoot th{border-top:2px solid var(--line)}
+@media(max-width:700px){
+  .content .rp-table thead{display:none}
+  .content .rp-table,.content .rp-table tbody,.content .rp-table tfoot{display:block;width:100%}
+  .content .rp-table tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .content .rp-table td,.content .rp-table th{display:block;width:auto;padding:0;border:0;text-align:left}
+  .content .rp-table td:first-child,.content .rp-table th:first-child{grid-column:1/-1}
+  .content .rp-table td[data-label]::before,.content .rp-table th[data-label]::before{content:attr(data-label);display:block;font-size:11px;font-weight:600;color:var(--muted)}
+}
+
+/* Lead page: preferred language beside the WhatsApp buttons. */
+.lang-form{display:flex;align-items:flex-end;gap:8px;margin:0 0 12px}
+.lang-form label{flex:1;margin:0}
+
+/* ---- Phones and the app's web view: overlap fixes ---- */
+@media(max-width:900px){
+  /* The global input padding beat this, so typed text ran under the eye button. */
+  .password-wrap{display:block}
+  body.mycrm .password-wrap input{padding-right:52px!important}
+  /* Large system font: a button never gets narrower than its longest word; the row wraps. */
+  body.mycrm .content .btn{min-width:min-content}
+  .content .page-head .row-actions{flex-wrap:wrap}
+  .content .page-head .subtitle{overflow-wrap:anywhere}
+  /* Opened "More actions" is taller than the screen, so a pinned bar hid its lower buttons. */
+  .content .bulk-bar:has(details.more[open]){position:static}
+  .content .bulk-bar details.more .btn{margin-top:8px}
+  /* Close crosses: large enough to see and tap. */
+  .sheet-head .icon-btn{font-size:24px;line-height:1}
+  .dialog-head .btn{flex:0 0 44px;min-width:44px;min-height:44px;padding:0;font-size:17px;justify-content:center}
+}
+/* Keyboard open (short screen): the bars step aside so the typed field stays visible. */
+@media(max-width:900px) and (max-height:500px){
+  body:has(.content :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea):focus) :is(.bottom-nav,.fab,.lead-actionbar){display:none}
+  body.mycrm .content :is(.sticky-save,.form-grid>.form-actions,form>.table-wrap~.form-actions),body.mycrm .content #workflow-form .sticky-save{position:static}
+}
+
+/* Bulk "More actions": one row per action, controls on one line. */
+.bulk-actions .bulk-row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.bulk-actions label{display:flex;flex-direction:column;align-items:stretch;gap:4px;flex:0 1 220px;margin:0;line-height:20px}
+.bulk-actions .bulk-row>.btn{margin:24px 0 0;min-height:44px}
+.bulk-actions .bulk-foot>.btn{margin:0}
+.bulk-actions .bulk-foot>.btn-danger{margin-left:auto}
+@media(max-width:768px){
+  .bulk-actions label{flex:1 1 100%}
+  .bulk-actions .bulk-row>.btn{margin:0;flex:1 1 100%}
+  .bulk-actions .bulk-foot>.btn-danger{margin-left:0}
+}
+
+/* Dark theme: ticked boxes are filled with the strong brand colour, so the white tick stands out. */
+html[data-theme="dark"] body input[type=checkbox]:not([role=switch]):checked,
+html[data-theme="dark"] body .table input[type=checkbox]:checked{background-color:var(--brand-fill)!important;border-color:var(--brand-dark)!important}
+.bulk-bar details.more>summary{gap:8px}
+
+/* Icons inside buttons */
+.btn>.icon{width:17px;height:17px;flex:0 0 17px}
+
+/* Profile photo */
+.photo-field{display:flex;align-items:center;gap:16px;margin:4px 0 16px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2)}
+.photo-field>div{min-width:0;flex:1}
+.photo-field .btn-row{margin:8px 0}
+.photo-field small{display:block;font-weight:400}
+.photo-field label.btn{position:relative;flex-direction:row;min-height:44px;margin:0;cursor:pointer}
+.photo-field label.btn[hidden]{display:none}
+body.mycrm .photo-field label.btn input{position:absolute;width:1px!important;height:1px!important;min-height:0!important;opacity:0;pointer-events:none}
+.photo-field label.btn:focus-within{outline:3px solid var(--focus);outline-offset:2px}
+.photo-now{position:relative;flex:0 0 88px;width:88px;height:88px}
+.photo-now .avatar{position:absolute;inset:0;width:88px;height:88px;font-size:28px;box-shadow:0 0 0 3px var(--surface),0 0 0 4px var(--line)}
+.photo-now .avatar[hidden]{display:none}
+
+/* Calendar: previous, Today, next */
+.cal-nav{display:inline-flex;align-items:center;gap:6px}
+.cal-nav a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:44px;border:1px solid var(--line);border-radius:99px;background:var(--surface);color:var(--ink);font-size:14px;font-weight:650;text-decoration:none}
+.cal-nav a:hover{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
+.cal-nav a:active{transform:scale(.95)}
+.cal-nav a:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.cal-nav .cal-arrow{flex:0 0 44px;color:var(--brand)}
+.cal-nav .cal-today{padding:0 18px}
+@media(max-width:560px){
+  .cal-ctl .cal-nav{flex:1 1 auto}
+  .cal-nav .cal-today{flex:1}
+}
+
+/* Lead owner on list rows and pipeline cards */
+.lead-owner{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.lead-owner>span:last-child{min-width:0;overflow-wrap:anywhere}
+.lead-owner .avatar-none{flex:0 0 30px;width:30px;height:30px;border-radius:50%;border:1px dashed var(--control-line);display:inline-flex;align-items:center;justify-content:center}
+.assign-open{min-height:44px;border-style:dashed;color:var(--brand)}
+
+/* Notifications: popover on desktop, sheet on phones */
+.noti-dialog[open]{display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.noti-head{display:flex;align-items:center;justify-content:space-between}
+.noti-head h2{flex:1;margin:0}
+.noti-head .icon-btn{flex:0 0 44px;font-size:22px}
+.noti-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.noti-body form{margin:0}
+.noti-body .list-row>div{min-width:0;overflow-wrap:anywhere}
+.noti-dialog>.btn{flex:0 0 auto;justify-content:center}
+@media(min-width:901px){
+  dialog.noti-dialog{position:fixed;inset:72px 24px auto auto;margin:0;width:400px;max-height:min(600px,calc(100dvh - 96px));padding:16px;border:1px solid var(--line)}
+  dialog.noti-dialog::backdrop{background:transparent}
+}
+@media(max-width:900px){dialog.stage-dialog.confirm-dialog.noti-dialog{width:100%;max-width:100%;margin:auto 0 0;border-radius:22px 22px 0 0;max-height:76vh;max-height:76dvh}}
+/* Short sheets are as tall as their content (height:auto filled the screen up to max-height). */
+@media(max-width:900px){dialog.stage-dialog.confirm-dialog{height:fit-content}}
+/* On, off and waiting must not look the same (premium.css paints every badge blue) */
+.badge.status-available{background:var(--success-bg);color:var(--success)}
+.badge.status-sold{background:var(--danger-bg);color:var(--danger)}
+.badge.status-rented{background:var(--warning-bg);color:var(--warning)}
+/* More is lit while a screen from its menu is open: same size as the other tabs */
+.bottom-nav button.active .icon{box-sizing:border-box;width:58px;height:32px;flex:0 0 32px;padding:5px 19px}
+/* Room for the focus ring, which covered the label */
+#assign-dialog select{margin-top:8px}
+
+/* ---- Layout shift: hold the space that scripts and late images need ---- */
+@media(min-width:901px){html{scrollbar-gutter:stable}}
+/* Phones: the filter form becomes a "Filters" button. Hold the button's height until then.
+   The delayed animation shows the form again if the script never runs. */
+@media(max-width:768px) and (scripting:enabled){
+  body.mycrm .content :is(form.filters,.filters.card):not([data-collapsible]):not(.page-head *){visibility:hidden;max-height:44px;min-height:0;overflow:hidden;padding-block:0;border-width:0;margin:0 0 10px;box-shadow:none;animation:pre-js-show 0s 3s forwards}
+}
+@keyframes pre-js-show{to{visibility:visible;max-height:2000px;overflow:visible;padding-block:14px;border-width:1px}}
+/* Pipeline: the stage list is added above the board by script. */
+@media(scripting:enabled){
+  .content .kanban:not(.stage-chips~.kanban){padding-top:46px}
+}
+@media(max-width:900px) and (scripting:enabled){
+  .content .kanban:not(.stage-chips~.kanban){padding-top:62px}
+}
+@media(max-width:768px) and (scripting:enabled){
+  .content .kanban:not(.stage-chips~.kanban){padding-top:60px}
+}
+/* Page titles keep their row when script adds icons to the buttons beside them. */
+@media(min-width:769px){
+  .content .page-head>div:first-child:has(>h1+p){flex:1 1 0;min-width:min(100%,360px)}
+  .content .page-head>div>.btn{vertical-align:top}
+  .content .page-head>a.btn[href*="/pipelines/"]{flex:0 0 auto;min-width:168px;justify-content:center}
+}
+/* Developer logo: a fixed box, not the 170px property photo rule. */
+.content .prop-card img.developer-logo{width:110px;height:44px;object-fit:contain;object-position:left center}
+.company-logo img{width:auto;height:auto}
+
+/* ---- List pagination ---- */
+.pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;margin:16px 0}
+.pager>span{color:var(--muted);font-size:13px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.content .pager>.btn{flex:0 0 auto;min-width:96px;min-height:44px;margin:0;padding-block:8px;justify-content:center}
+
+/* Busy and disabled controls that are not .btn. */
+button:disabled{cursor:not-allowed}
+[aria-busy="true"]{cursor:progress}
+.kanban-card[aria-busy="true"]{opacity:.6}
+
+/* Empty state: the large illustration icon style must not apply to the icon inside its button. */
+.empty-state .btn .icon{width:18px;height:18px;flex:0 0 18px;margin:0;color:inherit}
+
+/* Lead profile: label above value, so a narrow column does not wrap values into 3-4 lines. */
+@media(min-width:1101px){
+  .content .lead-grid>section.card .dl{display:block}
+  .content .lead-grid>section.card .dl dt{margin:10px 0 0;font-size:12px}
+  .content .lead-grid>section.card .dl dd{margin:2px 0 0;overflow-wrap:anywhere}
+}
+
+/* Phone app bar: a 44px tap target on the app name without making the bar taller. */
+@media(max-width:900px){
+  .topbar .appbar-app{padding-block:14px;margin-block:-14px}
+  .topbar .appbar-title{pointer-events:none;position:relative}
+}
+/* Smallest phones: give the page title the room instead of cutting it off. */
+@media(max-width:360px){
+  .topbar .appbar-logo{display:none}
+  .topbar .top-actions{gap:2px}
+  .topbar.is-app .appbar-title{white-space:normal;line-height:1.2;overflow-wrap:break-word}
+}
+
+.media-thumb.broken::after{content:"Image not available";display:block;padding:36px 8px;color:var(--muted);font-size:13px}
+
+/* Appearance picker */
+.look-row{border:0;padding:0;margin:0 0 18px;display:flex;flex-wrap:wrap;gap:10px}
+.look-row legend{font-weight:700;margin-bottom:8px;padding:0}
+.look-pick{position:relative;cursor:pointer;margin:0}
+.look-pick input{position:absolute;opacity:0;width:1px;height:1px}
+.look-pick>span{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:2px solid var(--line);border-radius:12px;background:var(--surface)}
+.look-pick input:checked+span{border-color:var(--brand);background:var(--brand-soft);font-weight:700}
+.look-pick input:focus-visible+span{outline:2px solid var(--brand);outline-offset:2px}
+.look-card{flex:1 1 150px;max-width:190px}
+.look-card>span{flex-direction:column;padding:8px 8px 10px;gap:8px}
+.look-unsaved{font-weight:700;color:var(--brand)}
+.look-card .look-mock{display:flex;width:100%;height:82px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:#f3f5fa;--s:var(--ls);--b:var(--lb);--f:var(--lf);--c:#fff;--g:#cfd6e4}
+html[data-theme="dark"] .look-card .look-mock{background:#121725;--s:var(--lsd);--b:var(--lbd);--f:var(--lfd);--c:#1c2233;--g:#3a4260}
+.look-mock span{display:flex}
+.look-mock .lm-side{flex-direction:column;gap:6px;width:28%;padding:8px 5px;background:var(--s)}
+.lm-side i{height:5px;border-radius:3px;background:rgba(255,255,255,.3)}
+.lm-side i.on{height:9px;background:var(--b)}
+.look-mock .lm-main{flex:1;flex-direction:column;gap:6px;padding:7px}
+.look-mock .lm-top{justify-content:space-between;align-items:center}
+.lm-top b{width:40%;height:6px;border-radius:3px;background:var(--g)}
+.lm-top em{width:24px;height:11px;border-radius:4px;background:var(--b)}
+.look-mock .lm-card{flex-direction:column;gap:5px;padding:7px;border-radius:5px;background:var(--c)}
+.lm-card i{height:4px;border-radius:2px;background:var(--g)}
+.lm-card i:last-child{width:60%;background:var(--b)}
+.look-mock .lm-row{height:13px;border-radius:4px;background:var(--f)}
+
+/* Huddle */
+.hud-person{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.hud-person[hidden]{display:none}
+.hud-name{flex:1;display:flex;flex-direction:column;min-width:0}
+.hud-name small{display:flex;align-items:center;gap:6px}
+.hud-dot{width:8px;height:8px;border-radius:50%;background:#98a2b3;flex:0 0 8px}
+.hud-dot.on{background:#16a34a}
+.hud-find{margin-bottom:6px}
+.hud-cell{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.hud-cell>span{display:flex;flex-direction:column;min-width:0}
+.hud-call{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px 0 14px;border:1px solid var(--line);border-radius:99px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer;position:relative;transition:background-color .15s,border-color .15s}
+.hud-call svg{width:18px;height:18px}
+.hud-call.on{background:var(--brand-soft);border-color:transparent;color:var(--brand-dark)}
+.hud-call.on::after{content:"";position:absolute;top:1px;right:3px;width:10px;height:10px;border-radius:50%;background:#16a34a;border:2px solid var(--surface)}
+.hud-call:hover{background:var(--brand-fill);border-color:var(--brand-fill);color:#fff}
+.hud-call:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.hud-call.busy{opacity:.7;cursor:progress}
+@media (pointer:coarse){.hud-call{min-height:44px}}
+.hud-ring{position:fixed;left:16px;bottom:16px;z-index:200;display:flex;flex-wrap:wrap;gap:8px;max-width:320px;padding:16px;border-radius:14px;background:var(--surface);color:var(--ink);border:2px solid var(--brand);box-shadow:0 10px 34px rgba(0,0,0,.28)}
+.hud-ring p{width:100%;margin:0}
+.hud{display:flex;flex-direction:column;height:100dvh;background:#101318;color:#fff}
+.hud [hidden]{display:none!important}
+.hud-head{display:flex;justify-content:space-between;gap:12px;padding:12px 16px}
+.hud-stage{position:relative;flex:1;min-height:0;overflow:hidden}
+.hud-start{position:absolute;left:50%;top:calc(50% + 80px);translate:-50% 0;z-index:2}
+.hud-idle{position:absolute;left:50%;top:50%;translate:-50% -50%;width:112px;height:112px;border-radius:28px;background:var(--brand-fill,#2f45b0);display:grid;place-items:center;font-size:48px;font-weight:700}
+.hud.sharing .hud-idle{display:none}
+#hud-screen{width:100%;height:100%;object-fit:contain}
+#hud-ink{position:absolute;touch-action:none;pointer-events:none}
+#hud-ink.pen{pointer-events:auto;cursor:crosshair}
+.hud-cams{position:absolute;right:12px;bottom:12px;display:flex;gap:8px;pointer-events:none}
+.hud-cams video{width:180px;max-width:28vw;border-radius:10px;background:#000}
+#hud-me{transform:scaleX(-1)}
+.hud-pens{display:flex;justify-content:center;align-items:center;gap:10px;padding:8px}
+.hud .hud-pens .btn{background:transparent!important;color:#fff!important;border:1px solid #687083!important}
+.hud.sharing .hud-cams video{width:128px;max-width:24vw}
+.hud-color{width:44px;height:44px;border-radius:50%;border:3px solid transparent;cursor:pointer}
+.hud-color[aria-pressed="true"]{border-color:#fff}
+.hud-bar{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;padding:12px}
+.hud-btn{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:76px;min-height:56px;padding:8px 10px;border:0;border-radius:12px;background:#262b36;color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.hud-btn svg{width:22px;height:22px}
+.hud-btn[aria-pressed="true"]{background:#fff;color:#101318}
+.hud-btn.leave{background:#c81e3a}
+.hud-btn:disabled{opacity:.4;cursor:default}
+@media(max-width:480px){.hud-bar{gap:6px;padding:10px 6px}.hud-btn{min-width:0;flex:1 1 0;padding:8px 2px}.hud-pens{gap:8px}}
+
+/* Charts follow the chosen color theme. */
+html:root,html:root[data-theme="dark"]{--mc-solid:var(--brand);--mc-soft:color-mix(in srgb,var(--brand) 42%,var(--surface))}
+
+/* A sideways scroll bar sits clear of the content above it. */
+.table-wrap,.kanban,.guide-body pre,.guide-body .table-wrap,.csv-preview,pre{padding-bottom:14px}
+.tabs,.ls-tabs{padding-bottom:10px}
+*::-webkit-scrollbar:horizontal{height:10px}
+*::-webkit-scrollbar-thumb:horizontal{border:2px solid transparent;background-clip:padding-box}
+
+/* Team chat */
+.chat{display:grid;grid-template-columns:300px minmax(0,1fr);gap:var(--gap,16px);height:calc(100dvh - 130px);min-height:420px}
+.chat>.card{margin:0;min-height:0;display:flex;flex-direction:column}
+.chat-people{overflow-y:auto}
+.chat-people h1{margin:0 0 10px;font-size:22px}
+.chat-person{display:flex;align-items:center;gap:10px;padding:9px 8px;border-radius:10px;color:var(--ink);text-decoration:none}
+.chat-person:hover{background:var(--surface-2)}
+.chat-person.active{background:var(--brand-soft)}
+.chat-who{flex:1;display:flex;flex-direction:column;min-width:0}
+.chat-who strong{display:flex;align-items:center;gap:6px}
+.chat-who small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.chat-unread{min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:var(--brand-fill);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+.chat-head{display:flex;align-items:center;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.chat-back{display:none}
+.chat-log{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:12px 2px}
+.chat-day{align-self:center;margin:6px 0;font-size:12px;color:var(--muted)}
+.chat-empty{margin:auto;text-align:center}
+.chat-msg{align-self:flex-start;max-width:78%;padding:8px 12px;border-radius:14px 14px 14px 4px;background:var(--surface-2);border:1px solid var(--line)}
+.chat-msg.mine{align-self:flex-end;border-radius:14px 14px 4px 14px;background:var(--brand-soft);border-color:transparent}
+.chat-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-msg small{display:block;margin-top:2px;font-size:11px;color:var(--muted);text-align:right}
+.chat-tick.seen{color:var(--brand);font-weight:700}
+.chat-form{display:flex;gap:8px;align-items:flex-end;padding-top:10px;border-top:1px solid var(--line)}
+.chat-form textarea{flex:1;min-height:44px;max-height:120px;resize:none;margin:0}
+.chat-error{margin:6px 0 0;color:var(--danger)}
+.hud-acts{display:inline-flex;gap:8px;align-items:center}
+.icon-btn.has-count{position:relative}
+@media (max-width:760px){
+  .chat{grid-template-columns:minmax(0,1fr);height:calc(100dvh - 170px)}
+  .chat .chat-room,.chat.open .chat-people{display:none}
+  .chat.open .chat-room{display:flex}
+  .chat-back{display:inline-grid}
+}
+.chat-head .chat-who{overflow:hidden}
+.chat-head .chat-who strong{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media (max-width:560px){.chat-head .hud-call{padding:0 12px}.chat-head .hud-call span{display:none}}
+
+/* Leads table: a name wraps between words, never letter by letter. */
+@media (min-width:761px){.table td.c-assigned{min-width:130px}.table .lead-owner>span:last-child{overflow-wrap:normal;word-break:normal}}

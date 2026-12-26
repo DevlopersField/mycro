@@ -1,0 +1,75 @@
+/* Automations: template gallery, node errors, run history, timelines */
+.wf-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.wf-template{border:1px solid var(--border);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.wf-template:hover{border-color:var(--brand);box-shadow:0 8px 22px rgba(16,24,40,.1)}
+.wf-template h3,.wf-template p{margin:0}.wf-template p{color:var(--muted);font-size:13px;flex:1}
+.wf-template small{color:var(--muted);text-transform:capitalize}
+
+.flow-node{width:220px;min-height:84px;box-sizing:border-box}
+.flow-node small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.flow-node.has-error{border-color:#f79009}
+.flow-node .fn-err{display:block;color:#b54708;font-size:11px;font-weight:700;line-height:1.3}
+.flow-status li button{border:0;background:none;padding:2px 0;color:inherit;text-align:left;text-decoration:underline;cursor:pointer;font:inherit}
+.flow-inspector .wf-inline-error{margin:0 0 10px;padding:8px 12px;border-radius:10px;background:#fffaeb;border:1px solid #fedf89;color:#93370d;font-size:13px}
+.wf-dirty{align-self:center;font-size:13px;color:var(--muted)}
+#workflow-form button:disabled,.row-actions button:disabled{opacity:.45;cursor:not-allowed}
+
+.wf-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}.wf-filters label{flex:1 1 180px}
+.wf-run{border-bottom:1px solid var(--border);padding:10px 0}
+.wf-run summary{display:flex;flex-wrap:wrap;gap:10px;align-items:center;cursor:pointer}
+.wf-run summary small{margin-left:auto;color:var(--muted)}
+.wf-status{font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;background:#eef2f6;color:#475467}
+.wf-status.is-completed{background:#dcfae6;color:#067647}.wf-status.is-failed{background:#fee4e2;color:#b42318}
+.wf-status.is-waiting,.wf-status.is-waiting_event{background:#e0f2fe;color:#0369a1}.wf-status.is-running{background:var(--brand-soft);color:var(--brand)}
+.wf-timeline{list-style:none;margin:12px 0;padding:0}
+.wf-timeline li{position:relative;padding:0 0 14px 22px;border-left:2px solid var(--border);margin-left:6px;overflow-wrap:anywhere}
+.wf-timeline li::before{content:"";position:absolute;left:-6px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--brand)}
+.wf-timeline li:last-child{border-left-color:transparent}
+.wf-timeline li.is-failed::before{background:#d92d20}.wf-timeline li.is-waiting::before{background:#0ba5ec}
+.wf-timeline li small{display:block;color:var(--muted)}
+
+/* ---------------- Phones: app view of the builder ---------------- */
+.wf-sheet-head,.wf-sheet-backdrop{display:none}
+@media(max-width:768px){
+  .wf-gallery{grid-template-columns:1fr}
+  .wf-run summary small{margin-left:0;flex:1 1 100%}
+  .wf-filters label{flex-basis:100%}
+  #workflow-form .flow-toolbar{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  #workflow-form .flow-toolbar label{grid-column:1/-1;max-width:none;margin:0}
+  #workflow-form .flow-toolbar .btn{width:100%}
+  .flow-wrap .flow-canvas{height:60vh;height:60dvh;min-height:340px;overscroll-behavior:contain}
+  /* Let a swipe that starts on a step still pan the canvas. */
+  .flow-wrap .flow-node{touch-action:pan-x pan-y;cursor:pointer}
+  .flow-node .fn-tools{display:none}
+  .flow-node.is-sel .fn-tools{display:flex}
+  .flow-zoom{right:8px;bottom:8px}
+  .flow-zoom button{min-width:40px;height:40px}
+
+  /* Add-step picker and step settings are bottom sheets. */
+  .flow-wrap .flow-pop{position:fixed;left:0!important;right:0;top:auto!important;bottom:0;width:auto;max-height:70vh;max-height:70dvh;z-index:120;border-radius:22px 22px 0 0;border:0;padding:14px 12px calc(12px + env(safe-area-inset-bottom));box-shadow:0 0 0 100vmax rgba(10,12,24,.5)}
+  .flow-pop-item{min-height:52px}
+  .content .flow-inspector{display:none}
+  .content .flow-inspector.sheet-on{display:block;position:fixed;left:0;right:0;bottom:0;z-index:110;margin:0;max-height:78vh;max-height:78dvh;overflow-y:auto;overscroll-behavior:contain;border-radius:22px 22px 0 0;padding:0 16px calc(16px + env(safe-area-inset-bottom));background:var(--surface);box-shadow:0 -18px 50px rgba(16,24,40,.28);animation:wf-up .22s ease-out}
+  .flow-inspector.sheet-on .wf-sheet-head{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:2;margin:0 -16px 10px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line);font-weight:800}
+  .flow-inspector .form-grid{grid-template-columns:minmax(0,1fr)}
+  .flow-inspector .form-actions .btn{flex:1 1 140px}
+  .wf-sheet-backdrop.on{display:block;position:fixed;inset:0;z-index:105;background:rgba(10,12,24,.5)}
+  body.wf-sheet-open{overflow:hidden}
+
+  /* Five save actions in two short rows. */
+  .content #workflow-form .form-actions.sticky-save{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+  .content #workflow-form .sticky-save .btn{grid-column:span 2;width:100%;justify-content:center;min-width:0;min-height:44px;padding:8px 4px;white-space:normal;line-height:1.2}
+  .content #workflow-form .sticky-save .btn[value="save"],.content #workflow-form .sticky-save .btn[value="publish"]{grid-column:span 3}
+  #workflow-form .sticky-save .btn[value="save"]{order:-2}
+  #workflow-form .sticky-save .btn[value="publish"]{order:-1}
+  .wf-dirty{grid-column:1/-1;justify-self:center;font-size:12px}
+
+  [data-theme=dark] .flow-status.ok{background:var(--success-bg);border-color:var(--success);color:var(--success)}
+  [data-theme=dark] .flow-status.has-issues,[data-theme=dark] .flow-inspector .wf-inline-error{background:var(--warning-bg);border-color:var(--warning);color:var(--warning)}
+  [data-theme=dark] .flow-label{fill:var(--ink);stroke:var(--surface)}
+  [data-theme=dark] .flow-canvas{background-image:radial-gradient(circle,#2c3340 1px,transparent 1px);border-color:var(--line)}
+}
+@keyframes wf-up{from{transform:translateY(16px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.flow-inspector.sheet-on{animation:none!important}}
+.wf-health{margin-bottom:16px;border-color:var(--warning);background:var(--warning-bg);color:var(--warning);overflow-wrap:anywhere}
+.wf-health ul{margin:8px 0 0;padding-left:20px}.wf-health li+li{margin-top:6px}

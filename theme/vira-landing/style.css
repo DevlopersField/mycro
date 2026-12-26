@@ -1,0 +1,82 @@
+/*
+Theme Name: Vira Landing
+Description: A light one-page front for the business, plus public pages such as Contact and Privacy Policy. Text is edited in the block editor; name, logo and contact details come from the CRM settings.
+Version: 1.3.0
+Author: DevlopersField
+Requires at least: 6.0
+Requires PHP: 8.0
+License: GPL-2.0-or-later
+Text Domain: vira-landing
+*/
+/* The rules below are the same as assets/css/public.css of the CRM plugin (a test compares them). */
+*, *::before, *::after { box-sizing: border-box; }
+body.vira-public { --ink: #1f2430; --soft: #5a6272; --line: #e6e8ed; --accent: #2f45b0; margin: 0; min-height: 100vh; display: flex; flex-direction: column; font: 17px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: #fff; overflow-wrap: break-word; }
+.vira-public a { color: var(--accent); text-underline-offset: 3px; }
+.vira-public a:focus-visible { outline: 3px solid #a9b6ee; outline-offset: 3px; border-radius: 4px; }
+.vira-wrap { width: min(1040px, 100% - 40px); margin-inline: auto; }
+.vira-top { border-bottom: 1px solid var(--line); }
+.vira-top .vira-wrap { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 72px; }
+.vira-public .vira-brand { display: flex; align-items: center; gap: 10px; min-width: 0; margin-right: auto; font-size: 19px; font-weight: 650; line-height: 1.25; color: var(--ink); text-decoration: none; }
+.vira-brand img { height: 36px; width: auto; max-width: 140px; object-fit: contain; flex: none; }
+.vira-public .vira-nav, .vira-public .vira-login { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; font-size: 16px; font-weight: 550; color: var(--ink); text-decoration: none; }
+.vira-public .vira-login { padding: 0 18px; border: 1px solid #cfd4dd; border-radius: 8px; }
+.vira-public .vira-nav:hover, .vira-public .vira-login:hover { color: var(--accent); border-color: var(--accent); }
+.vira-main { flex: 1; width: min(680px, 100% - 40px); margin-inline: auto; padding-block: 56px 72px; }
+.vira-main h1 { font-size: clamp(32px, 5vw, 44px); font-weight: 650; line-height: 1.18; letter-spacing: -.015em; margin: 0 0 20px; text-wrap: balance; }
+.vira-main h2 { font-size: 21px; font-weight: 650; line-height: 1.3; margin: 40px 0 8px; }
+.vira-main p { margin: 0 0 16px; text-wrap: pretty; }
+.vira-main img { max-width: 100%; height: auto; border-radius: 8px; }
+.vira-main figure { margin: 24px 0; }
+.vira-main .aligncenter { display: block; margin-inline: auto; text-align: center; }
+.vira-main .has-text-align-center { text-align: center; }
+.vira-main.vira-hero { width: 100%; padding-block: 72px 48px; }
+.vira-main.vira-hero:has(> .vira-band) { padding-top: 0; }
+.vira-hero > *:not(.vira-band) { width: min(680px, 100% - 40px); margin-inline: auto; }
+.vira-band { padding: 72px max(20px, (100% - 960px) / 2); }
+.vira-band + .vira-band { border-top: 1px solid var(--line); }
+.vira-band + p { margin-top: 8px; font-size: 16px; }
+.vira-band-top p { max-width: 34em; margin-inline: auto; }
+.vira-band-top:first-child, .vira-owner + .vira-band-top { padding-block: 112px 104px; }
+.vira-hero > p, .vira-band-top > p, .vira-band-top > div > p { font-size: clamp(17px, 2.2vw, 20px); color: var(--soft); }
+.vira-band h2 { margin: 0; font-size: clamp(23px, 3.2vw, 28px); }
+.vira-main .wp-block-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 32px 0 0; }
+.vira-main .wp-block-buttons:empty { display: none; }
+.vira-main .wp-block-button__link { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 26px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: #fff; font-size: 16px; font-weight: 600; text-decoration: none; }
+.vira-main .wp-block-button__link:hover { background: #26398f; }
+.vira-main .is-style-outline > .wp-block-button__link { background: #fff; border-color: #cfd4dd; color: var(--ink); }
+.vira-main .is-style-outline > .wp-block-button__link:hover { border-color: var(--accent); color: var(--accent); }
+.vira-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; margin-top: 40px; counter-reset: step; }
+.vira-steps .wp-block-column { counter-increment: step; }
+.vira-steps .wp-block-column::before { content: counter(step); display: block; margin-bottom: 10px; font-size: 15px; font-weight: 650; color: var(--accent); }
+.vira-steps h3 { margin: 0 0 6px; font-size: 18px; font-weight: 650; line-height: 1.3; }
+.vira-steps p { margin: 0; color: var(--soft); font-size: 16px; }
+.vira-contact { max-width: 520px; margin: 20px 0 8px; }
+.vira-band .vira-contact { margin: 28px auto 0; }
+.vira-contact strong { font-size: 17px; font-weight: 650; }
+.vira-contact ul { list-style: none; margin: 10px 0 0; padding: 0; border-bottom: 1px solid var(--line); }
+.vira-contact li { display: flex; gap: 12px; align-items: center; min-height: 52px; padding: 4px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.vira-contact b { flex: 0 0 92px; color: var(--soft); font-size: 16px; font-weight: 400; }
+.vira-contact li a { display: flex; align-items: center; flex: 1; min-height: 44px; font-weight: 550; color: var(--ink); text-decoration: none; }
+.vira-contact li a:hover { color: var(--accent); text-decoration: underline; }
+.vira-form { max-width: 528px; margin: 40px -4px 0; }
+.vira-form iframe { width: 100%; border: 0; }
+.vira-owner { display: flex; flex-wrap: wrap; gap: 0 18px; align-items: center; justify-content: center; margin-bottom: 24px; padding: 4px 16px; border-radius: 8px; background: #f5f6f8; font-size: 15px; color: var(--soft); }
+.vira-owner a { display: inline-flex; align-items: center; min-height: 40px; font-weight: 600; }
+.vira-hero > .vira-owner { width: 100%; margin-bottom: 0; border-radius: 0; }
+.vira-foot { border-top: 1px solid var(--line); font-size: 15px; color: var(--soft); }
+.vira-foot .vira-wrap { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 24px; padding-block: 24px; }
+.vira-foot span, .vira-public .vira-foot a { display: inline-flex; align-items: center; min-height: 40px; color: var(--soft); text-decoration: none; }
+.vira-public .vira-foot a:hover { color: var(--accent); text-decoration: underline; }
+@media (max-width: 720px) {
+	.vira-steps { grid-template-columns: 1fr; gap: 28px; margin-top: 28px; }
+	.vira-band { padding-block: 52px; }
+	.vira-band-top:first-child, .vira-owner + .vira-band-top { padding-block: 64px 60px; }
+	.vira-main { padding-block: 40px 56px; }
+}
+@media (max-width: 480px) {
+	.vira-main .wp-block-buttons .wp-block-button, .vira-main .wp-block-button__link { width: 100%; }
+}
+/* Theme only */
+.admin-bar.vira-public { min-height: calc(100vh - var(--wp-admin--admin-bar--height, 32px)); }
+.vira-skip { position: absolute; left: -999px; }
+.vira-skip:focus { left: 16px; top: 16px; background: #fff; padding: 10px 16px; z-index: 5; }

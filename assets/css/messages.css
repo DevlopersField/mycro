@@ -1,0 +1,31 @@
+/* Messages screen (inc/messages.php) */
+.msg-nav{display:flex;gap:4px 18px;flex-wrap:wrap;margin:0 0 14px}
+.msg-nav a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+#msg-codes,#msg-wa,#msg-email,#msg-alert,#msg-more{scroll-margin-top:84px}
+.msg-codes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:4px 24px}
+.msg-code{display:flex;gap:12px;align-items:center;min-height:52px;padding:4px 0;border-bottom:1px solid var(--line)}
+.msg-code>span{min-width:0;overflow-wrap:anywhere}
+.msg-code small,.msg-item summary small{display:block;color:var(--muted);font-weight:400;font-size:13px}
+.msg-code .token-chip,.msg-code code{flex:0 0 auto}
+.msg-item{border-top:1px solid var(--line)}
+.msg-item>summary{cursor:pointer;min-height:60px;display:flex;align-items:center;gap:12px;padding:8px 0}
+.msg-item[open]{padding-bottom:18px}
+.msg-item details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.msg-area{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,340px);gap:8px 28px;align-items:start;margin:6px 0 14px}
+.msg-area textarea{width:100%;min-height:130px}
+.msg-preview>*{margin-top:22px}
+.msg-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.msg-chips .token-chip,.msg-code .token-chip{min-height:32px;cursor:pointer}
+.link-btn{padding:0;border:0;background:none;color:var(--brand);font:inherit;font-weight:600;min-height:36px;cursor:pointer;text-decoration:underline}
+.pv-bell{max-width:340px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.pv-bell strong,.pv-bell span{display:block;overflow-wrap:anywhere}
+.msg-word{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.msg-word-head{font-weight:600;color:var(--muted);font-size:13px}
+.msg-word input{min-width:0;margin:0}
+.msg-save{position:sticky;bottom:0;z-index:5;margin:0 0 16px;padding:12px 0;background:var(--bg);border-top:1px solid var(--line)}
+@media(max-width:900px){.msg-save{bottom:calc(64px + env(safe-area-inset-bottom))}.msg-save .btn{width:100%;justify-content:center}}
+@media(max-width:768px){
+  .msg-area{grid-template-columns:1fr}.msg-preview>*{margin-top:0}
+  .msg-chips .token-chip,.msg-code .token-chip,.link-btn{min-height:44px}
+  .msg-word{grid-template-columns:1fr;padding:12px 0}.msg-word-head{display:none}.msg-word>span{font-weight:600}
+}

@@ -1,0 +1,636 @@
+/* MyCRM premium layer. Loaded after crm.css; keep overrides here. */
+:root{--danger-btn:#c4291c;--sheet-shadow:0 -18px 50px rgba(16,24,40,.28);--safe-b:env(safe-area-inset-bottom,0px)}
+
+/* ---- Fluid layout: no blank right side on wide screens ---- */
+.main{max-width:none}
+@media(min-width:1440px){.main{max-width:none}}
+.content{max-width:1760px;width:100%;margin:0 auto}
+
+/* ---- Cards, buttons, polish ---- */
+.card{box-shadow:0 1px 2px rgba(16,24,40,.04),0 4px 16px rgba(16,24,40,.04)}
+html[data-theme="dark"] .card{box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.kpi strong{letter-spacing:-.02em}
+.btn-danger,.btn-danger:hover,html[data-theme="dark"] .btn-danger{background:var(--danger-btn);border-color:var(--danger-btn);color:#fff}
+.btn-danger:hover{filter:brightness(.92);box-shadow:0 5px 14px rgba(196,41,28,.24)}
+.btn:disabled,.btn[aria-disabled="true"]{opacity:.48;cursor:not-allowed;box-shadow:none;transform:none}
+
+/* ---- Dark mode fixes ---- */
+html[data-theme="dark"] .top-search{background:var(--surface-2)}
+html[data-theme="dark"] .top-search input,html[data-theme="dark"] input[type="search"]{color:var(--ink);color-scheme:dark}
+html[data-theme="dark"] .calendar-day{background:var(--surface);border-color:var(--line)}
+html[data-theme="dark"] .calendar-day.today{background:var(--brand-soft)}
+html[data-theme="dark"] .flow-zoom{border-color:var(--line)}
+.lightbox,.top-user,.profile-dropdown a{color:var(--ink)}
+
+/* ---- Sidebar: every item (incl. Guide) stays visible ---- */
+@media(min-width:901px){
+  .sidebar{--nav-reserve:176px;padding-top:14px;padding-bottom:10px}
+  body.sidebar-collapsed .sidebar{--nav-reserve:196px}
+  .sidebar nav{flex:1 1 0}
+  body:not(.sidebar-collapsed) .sidebar .profile-footer{display:flex;flex-direction:row;align-items:center;gap:4px;padding:6px 8px;flex:0 0 auto}
+  body:not(.sidebar-collapsed) .side-profile{flex:1}
+  body:not(.sidebar-collapsed) .profile-logout{margin:0;min-width:40px;min-height:40px;justify-content:center}
+  body:not(.sidebar-collapsed) .profile-logout span{display:none}
+  .sidebar .version-tag{padding:0 12px;flex:0 0 auto}
+}
+@media(min-width:901px) and (max-height:900px){.sidebar .version-tag{display:none}}
+
+/* ---- Filter bars ---- */
+.filters label{display:flex;flex-direction:row;flex-wrap:wrap;align-content:flex-end;align-items:center;min-width:0}
+.filters label>input,.filters label>select{flex:1 0 100%}
+.filters label>.hlp{margin-top:-2px;margin-bottom:-2px}
+@media(min-width:901px){
+  .filters.leads-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end}
+  .filters.leads-filters>label:first-child{grid-column:span 2}
+  .filters.leads-filters>.btn{width:100%;justify-content:center}
+}
+/* Wide screens: two even rows. One row for all eleven controls was cramped. */
+@media(min-width:1600px){
+  .filters.leads-filters{grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+
+/* ---- Help dialog never clipped ---- */
+.help-panel{max-height:min(560px,calc(100vh - 100px));max-height:min(560px,calc(100dvh - 100px))}
+.help-head,.help-foot{flex:0 0 auto}
+.help-body{flex:1 1 auto;min-height:0;overscroll-behavior:contain}
+.help-body details{margin:0}
+
+/* ---- Lead score ---- */
+button.temp{font-family:inherit;border:0;cursor:pointer;position:relative;width:auto;min-height:0}
+button.temp:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+@media(pointer:coarse){button.temp{padding:4px 12px}button.temp::after{content:"";position:absolute;inset:-10px -4px}}
+#score-pop{position:fixed;z-index:300;width:min(300px,calc(100vw - 24px));padding:12px 14px;border-radius:14px;background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.28);font-size:13px;line-height:1.45}
+#score-pop strong{display:block;font-size:15px}
+#score-pop ul{margin:6px 0;padding-left:18px}
+#score-pop p{margin:6px 0 0;color:var(--muted)}
+#score-pop .score-bar{height:8px;border-radius:99px;background:var(--surface-2);overflow:hidden;margin-top:8px}
+#score-pop .score-bar i{display:block;height:100%;background:var(--brand)}
+
+/* ---- Profile notification toggles as rows ---- */
+[data-tab-panel="notifications"] .switch{display:flex;width:100%!important;max-width:560px;justify-content:space-between;flex-direction:row-reverse;gap:16px;margin:0;padding:12px 2px;border-bottom:1px solid var(--line);min-height:56px}
+[data-tab-panel="notifications"] .btn{display:flex;margin-top:16px}
+
+/* ---- Toasts ---- */
+.client-toasts{z-index:400}
+.client-toast{display:flex;align-items:center;gap:12px;animation:toast-in .2s ease-out}
+.client-toast.success{background:var(--success-bg);color:var(--success);border:1px solid var(--success)}
+.client-toast button.toast-x{margin-left:auto;border:0;background:transparent;color:inherit;font-size:20px;cursor:pointer;min-width:32px;min-height:32px;padding:0}
+@keyframes toast-in{from{opacity:0;transform:translateY(8px)}}
+
+.sel-cell{width:36px}
+.mobile-select-all,.stage-chips,.move-open,.sheet-backdrop,.sheet-head,.nav-badge{display:none}
+.kanban-drop:has(.kanban-card) .kanban-empty{display:none}
+
+/* ================= Tablet / phone shell ================= */
+@media(max-width:900px){
+  input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea,.top-search input[type=search]{font-size:16px!important}
+  .content{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right));padding-bottom:calc(150px + var(--safe-b))}
+  .icon-btn,.tabs a,.tabs button,.qchips .chip,.seg-btn,.pagination .btn,summary{min-height:44px}
+  .icon-btn{min-width:44px}
+
+  .bottom-nav{background:color-mix(in srgb,var(--sidebar) 94%,transparent);backdrop-filter:blur(14px);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+  .bottom-nav a,.bottom-nav button{position:relative;min-width:0;font-family:inherit}
+  .bottom-nav .active{background:transparent;color:#fff}
+  .bottom-nav .active::before{content:"";position:absolute;top:0;left:22%;right:22%;height:3px;border-radius:0 0 4px 4px;background:var(--brand)}
+  .bottom-nav .active .icon{background:var(--brand);border-radius:99px;width:44px;height:26px;flex-basis:26px;padding:3px 12px}
+  .nav-badge{display:inline-block;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--danger-btn);color:#fff;font:800 11px/18px system-ui;text-align:center}
+  .bottom-nav .nav-badge{position:absolute;top:5px;left:calc(50% + 6px)}
+
+  /* More: bottom sheet */
+  .more-sheet{left:0;right:0;top:0;bottom:calc(62px + var(--safe-b));overflow-y:auto;overscroll-behavior:contain;align-content:start;border:0;border-radius:0;padding:max(18px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 18px max(12px,env(safe-area-inset-left));grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;box-shadow:var(--sheet-shadow)}
+  /* html is the scrolling box (body only clips), so the lock has to sit on html. */
+  html:has(body.sheet-open),html:has(body.wf-sheet-open),html:has(.more-sheet.open),html:has(#help-panel:not([hidden])){overflow:hidden}
+  /* Separate rule: a browser without :modal drops only this one. */
+  html:has(dialog:modal){overflow:hidden}
+  /* iOS Safari only sends a click from the backdrop if body looks clickable. */
+  @media(hover:none){body:has(.more-sheet.open){cursor:pointer}}
+  .more-sheet.open{display:grid}
+  .more-sheet a,.more-sheet button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:76px;padding:10px 4px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2);color:var(--ink);font-family:inherit;font-weight:700;font-size:12px;line-height:1.25;text-align:center;cursor:pointer}
+  .more-sheet a.active{border-color:var(--brand);color:var(--brand)}
+  .more-sheet .nav-badge{position:absolute;top:6px;right:10px}
+  body:has(.more-sheet.open)::after{content:"";position:fixed;inset:0;bottom:calc(62px + var(--safe-b));background:rgba(10,12,24,.45);z-index:55}
+
+  /* Help lives in More, so it never collides with the Add Lead button */
+  .help-fab{display:none}
+  .help-panel{left:0;right:0;top:0;bottom:0;width:auto;max-height:none;border-radius:0;border:0;z-index:120;padding-top:env(safe-area-inset-top);padding-bottom:var(--safe-b)}
+  .help-head .icon-btn{font-size:22px}
+
+  .fab{width:56px;height:56px;right:16px;bottom:calc(78px + var(--safe-b));z-index:54}
+  .client-toasts{left:12px;right:12px;max-width:none;bottom:calc(142px + var(--safe-b))}
+
+  /* Compact top bar */
+  .topbar{gap:6px;padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right));padding-bottom:8px}
+  .topbar-back{margin-right:0}
+  .top-search{display:flex;min-width:0;flex:1 1 0;max-width:none;padding:0 10px}
+  .top-actions{gap:6px;margin-left:auto}
+  /* App name and logo, page title under it. */
+  .appbar-id{display:flex;flex:1 1 0;align-items:center;gap:8px;min-width:0;margin:0 2px}
+  .appbar-logo{display:inline-flex;flex:0 0 auto}
+  .appbar-logo .logo-mark{width:30px;height:30px;border-radius:9px;font-size:15px;font-weight:800}
+  .appbar-logo .company-logo img{max-width:56px;max-height:30px}
+  .appbar-text{display:flex;flex-direction:column;min-width:0}
+  .appbar-app{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px;font-weight:800;color:var(--ink);line-height:1.2}
+  .topbar.searching .appbar-id{display:none}
+
+  /* Account: avatar only, with a small menu. */
+  .topbar .top-user{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;padding:0;border:0;background:transparent;border-radius:50%}
+  .topbar .top-user>.icon,.topbar .top-user .profile-meta{display:none}
+  .topbar .top-user .avatar,.topbar .top-user .avatar-initials{width:32px;height:32px;font-size:12px;border-radius:50%;object-fit:cover}
+  .topbar .profile-dropdown{position:absolute;right:0;left:auto;top:calc(100% + 6px);min-width:180px;z-index:90}
+  .topbar .profile-dropdown[hidden]{display:none}
+  .topbar .profile-dropdown a,.topbar .profile-dropdown button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px}
+}
+.appbar-id{display:none}
+.profile-dropdown .menu-theme{display:none}
+.more-head{display:none}
+@media(max-width:900px){
+  .appbar-id{display:flex}
+  .profile-dropdown .menu-theme{display:flex;border:0;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+  .more-sheet{padding-top:0;scroll-padding-top:64px}
+  /* Handle and close button stay on screen while the menu scrolls. */
+  .more-sheet .more-head{display:flex;grid-column:1/-1;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:2;background:var(--surface);padding:max(14px,env(safe-area-inset-top)) 0 4px;font-size:16px}
+  .more-head::before{content:"";position:absolute;top:8px;left:50%;width:38px;height:4px;margin-left:-19px;border-radius:4px;background:var(--line)}
+  .more-sheet .more-head .more-close{flex:0 0 44px;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;background:var(--surface-2)}
+}
+
+/* ================= Phones ================= */
+@media(max-width:768px){
+  .content{padding-top:14px}
+  .content *{min-width:0}
+  .content .icon,.content .avatar,.content .nav-badge,.content .switch-track{min-width:auto}
+  .card{padding:14px}
+  h1{font-size:23px;overflow-wrap:anywhere}
+  .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .kpi{min-height:112px;padding:12px}.kpi strong{font-size:24px;overflow-wrap:anywhere}
+  .btn-small,.btn{min-height:44px}
+  .page-head>div,.page-head>form{max-width:100%}
+  .page-head .btn{white-space:normal}
+  .row-actions{flex-wrap:wrap}
+  .bulk-bar select{min-width:0;width:100%}
+  .bulk-bar .btn{width:100%}
+  .dl{grid-template-columns:minmax(0,110px) minmax(0,1fr)}
+  .list-row>div{max-width:100%;overflow-wrap:anywhere}
+
+  /* Tables become cards */
+  .table-wrap{margin-bottom:6px}
+  section.card>.table-wrap .table tr{box-shadow:none;background:var(--surface-2)}
+  .content .table:not(.csv-preview .table) tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;position:relative;background:var(--surface);width:100%}
+  .content .table tbody tr td{width:auto;overflow-wrap:anywhere;white-space:normal}
+  .content .table tbody td:first-child,.content .table tbody td.row-actions,.content .table tbody td[colspan],
+  .content .table td[data-label="Notes"],.content .table td[data-label="Recording"],.content .table td[data-label="Achieved"],.content .table td[data-label="Requirement"]{grid-column:1/-1}
+  .content .table td input{width:100%}
+  .content .table tbody tr td.sel-cell{position:absolute;top:6px;right:6px;width:44px;height:44px;padding:0;grid-column:auto;display:flex;align-items:center;justify-content:center}
+  .content .table td.sel-cell input{width:24px;height:24px;min-height:24px}
+  .content .table td.sel-cell::before{display:none}
+  .content .table tr:has(.sel-cell) td:nth-child(2){grid-column:1/-1;padding-right:52px}
+  .content .table td.row-actions{display:flex;border-top:1px solid var(--line);padding-top:10px;margin-top:4px}
+  .content .table td.row-actions::before{display:none}
+  .content .table td.row-actions .btn{flex:1}
+  .content .table td>a:not(.btn){display:inline-block;padding:6px 0;min-height:32px}
+  .mobile-select-all{display:flex;align-items:center;gap:12px;min-height:44px;margin:0 2px 10px;font-weight:700}
+  .mobile-select-all input{width:24px;height:24px;min-height:24px}
+
+  .content .csv-preview .table{display:table;min-width:560px;width:auto}
+  .content .csv-preview .table tr{display:table-row}
+  .content .csv-preview .table th,.content .csv-preview .table td{display:table-cell;width:auto}
+
+  /* Team rows as cards */
+  .user-row{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:var(--surface-2);overflow-wrap:anywhere}
+  .user-edit>*{flex:1 1 100%}
+  .row-actions .inline-form{flex:1}.row-actions .inline-form .btn{width:100%;justify-content:center}
+
+  /* Filter bottom sheet */
+  .filters.is-sheet{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;position:fixed;left:0;right:0;bottom:0;z-index:110;margin:0;max-height:85vh;max-height:85dvh;overflow-y:auto;overscroll-behavior:contain;border-radius:22px 22px 0 0;padding:0 14px calc(14px + var(--safe-b));background:var(--surface);box-shadow:var(--sheet-shadow);transform:translateY(105%);visibility:hidden;transition:transform .24s ease,visibility .24s}
+  .filters.is-sheet.open{transform:none;visibility:visible}
+  .filters.is-sheet>label:first-of-type,.filters.is-sheet>input[type=search],.filters.is-sheet>.sheet-head{grid-column:1/-1}
+  .filters.is-sheet>*{width:100%;max-width:100%;margin:0}
+  .filters.is-sheet>.btn{justify-content:center;position:static}
+  .sheet-head{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--surface);padding:10px 0 6px;z-index:2;font-size:17px;font-weight:800}
+  .sheet-backdrop{display:block;position:fixed;inset:0;background:rgba(10,12,24,.5);z-index:105}
+  .sheet-backdrop[hidden]{display:none}
+  body.sheet-open{overflow:hidden}
+  .filter-toggle{min-height:44px}
+  .page-head .filters{width:100%}
+
+  /* Pipeline: one stage per screen */
+  .stage-chips{display:flex;gap:8px;overflow-x:auto;position:sticky;top:64px;z-index:20;background:var(--bg);padding:8px 0;scrollbar-width:none}
+  .stage-chips button{flex:0 0 auto;min-height:44px;padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-family:inherit;font-weight:700;font-size:13px;cursor:pointer}
+  .stage-chips button[aria-current="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+  .kanban{scroll-snap-type:x mandatory;gap:12px;overscroll-behavior-x:contain;scrollbar-width:none;position:relative}
+  .kanban>*{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always}
+  .kanban-move{display:none}
+  .kanban-card{cursor:default;overflow-wrap:anywhere}
+  .move-open{display:flex;width:100%;justify-content:center;margin-top:10px}
+
+  /* Modals: full-screen sheets */
+  dialog.stage-dialog{width:100%;max-width:100%;height:100%;max-height:100%;height:100dvh;max-height:100dvh;margin:0;border-radius:0;padding:max(20px,env(safe-area-inset-top)) 16px calc(16px + var(--safe-b))}
+  dialog.stage-dialog .form-actions .btn{flex:1;justify-content:center}
+  dialog.stage-dialog.confirm-dialog{height:auto;max-height:85dvh;margin:auto 0 0;border-radius:22px 22px 0 0}
+  .move-list{display:grid;gap:8px;margin:12px 0}
+  .move-list .btn{width:100%;justify-content:center}
+
+  /* Lead detail: accordion actions */
+  .lead-grid>*{min-width:0}
+  .actions-card .acc{border:1px solid var(--line);border-radius:14px;margin:0 0 10px;padding:0 12px;background:var(--surface)}
+  .actions-card .acc>summary{font-size:15px;min-height:52px;justify-content:space-between;list-style:none}
+  .actions-card .acc>summary::-webkit-details-marker{display:none}
+  .actions-card .acc>summary::after{content:"+";width:auto;height:auto;margin:0;border:0;transform:none;font-size:22px;color:var(--brand)}
+  .actions-card .acc[open]>summary::after{content:"\2212";width:auto;height:auto;margin:0;border:0;transform:none}
+  .actions-card .acc[open]{padding-bottom:12px}
+  .actions-card>hr,.actions-card>h2{display:none}
+  .actions-card:hover{border-color:var(--line)}
+  .has-actionbar .page-head .row-actions a[href^="tel:"],.has-actionbar .page-head .row-actions .btn-wa{display:none}
+  .has-actionbar .client-toasts{bottom:calc(142px + var(--safe-b))}
+}
+@media(max-width:400px){
+  .topbar{padding-left:8px;padding-right:8px}
+  .top-search .icon{display:none}
+  .more-sheet{gap:6px;padding:14px 8px}
+  .bottom-nav a,.bottom-nav button{font-size:10.5px}
+  .funnel-row{grid-template-columns:96px minmax(0,1fr) 72px!important}
+}
+
+/* ---- Mobile audit: sticky, Save bar, tap targets, select mode ---- */
+/* overflow-x:hidden on both html and body turns body into a scroll box and stops position:sticky. */
+@supports (overflow:clip){html,body{overflow-x:clip}}
+.select-toggle{display:none}
+@media(max-width:900px){
+  .content .sticky-save,.content .form-grid>.form-actions,.content form>.table-wrap~.form-actions{position:sticky;bottom:calc(62px + var(--safe-b));z-index:20;background:var(--surface);border-top:1px solid var(--line);padding:10px 0}
+  .content .form-grid>.form-actions>.btn{flex:1;justify-content:center}
+  .view-chip a{display:inline-flex;align-items:center;min-height:44px}
+  .view-chip button{min-width:44px;min-height:44px}
+  .view-save{flex:1 1 100%}
+  .view-save input{width:auto;max-width:none;flex:1 1 0;min-width:0}
+  .actions-card details.more>summary,.visit-more>summary{min-height:44px}
+  .client-toast button.toast-x{min-width:44px;min-height:44px}
+}
+@media(max-width:768px){
+  .stage-chips{top:calc(54px + max(10px,env(safe-area-inset-top)))}
+  .bulk-bar{top:calc(54px + max(10px,env(safe-area-inset-top)))}
+  .select-toggle{display:inline-flex;min-height:44px;margin:0 0 10px}
+  #bulk-form.can-select:not(.selecting) .sel-cell,#bulk-form.can-select:not(.selecting) .bulk-bar,#bulk-form.can-select:not(.selecting) .mobile-select-all{display:none}
+  #bulk-form.can-select:not(.selecting) .table tr td:nth-child(2){padding-right:4px}
+}
+/* Landscape phones wider than 900px keep the desktop shell: clear the notch. */
+@media(min-width:901px) and (max-height:500px){
+  .sidebar{padding-left:max(10px,env(safe-area-inset-left))}
+  .content{padding-right:max(14px,env(safe-area-inset-right))}
+}
+
+/* =====================================================================
+   Theme (all screen sizes): one palette and one look for every control.
+   ===================================================================== */
+:root{
+  --brand:#2f45b0;--brand-fill:#2f45b0;--brand-dark:#22348a;--brand-soft:#ebeefa;
+  --ink:#111827;--muted:#4b5565;--line:#e2e5ec;--border:#d5d9e2;--control-line:#858da0;
+  --surface:#fff;--surface-2:#f7f8fa;--surface-muted:#f7f8fa;--bg:#f4f5f8;
+  --sidebar:#101a33;--sidebar-2:#1c2848;
+  --success:#12663a;--success-bg:#e7f4ec;--warning:#805300;--warning-bg:#fcf1d9;--danger:#a8221b;--danger-bg:#fcebea;
+  --info:#1d55a5;--info-bg:#e8f0fc;--wa:#0f7a43;--danger-btn:#b3261e;
+  --focus:#2f45b0;--radius:12px;--radius-sm:8px;--shadow:0 1px 2px rgba(17,24,39,.06)
+}
+html[data-theme="dark"]{
+  --brand:#a3b3ff;--brand-fill:#4657c4;--brand-dark:#c2ccff;--brand-soft:#222a4a;
+  --ink:#edf0f6;--muted:#aab2c3;--line:#2b3240;--border:#343c4d;--control-line:#6d778d;
+  --surface:#171b24;--surface-2:#1e2330;--surface-muted:#1e2330;--bg:#0f1218;
+  --sidebar:#0b0f19;--sidebar-2:#1a2135;
+  --success:#74d69c;--success-bg:#132e22;--warning:#efc56c;--warning-bg:#33280f;--danger:#ff9f97;--danger-bg:#3a1b1b;
+  --info:#8fbcff;--info-bg:#172945;--wa:#12733f;
+  --focus:rgba(163,179,255,.6);--shadow:0 1px 2px rgba(0,0,0,.4)
+}
+
+/* Filled controls use --brand-fill so white text keeps AA contrast in dark mode. */
+.btn,.nav-item.active,.logo-mark,.avatar-initials,.tabs a.active,.tabs button.active,.qchips .chip.on,.stage-chips button[aria-current="true"],.seg-btn.on,.help-fab,.fab,.filter-count,.skip-link,body.mycrm .password-toggle.on{background:var(--brand-fill)}
+.btn,.tabs a.active,.tabs button.active,.qchips .chip.on,.stage-chips button[aria-current="true"]{border-color:var(--brand-fill)}
+.btn:hover,.help-fab:hover{background:color-mix(in srgb,var(--brand-fill) 86%,#000);border-color:color-mix(in srgb,var(--brand-fill) 86%,#000);box-shadow:0 1px 3px rgba(17,24,39,.18)}
+.btn{font-weight:650;border-radius:10px}
+.btn-ghost,.btn-ghost:hover{background:var(--surface);color:var(--ink);border-color:var(--control-line);box-shadow:none}
+.btn-ghost:hover{background:var(--surface-2);border-color:var(--brand)}
+.btn-wa,.btn-wa:hover{background:var(--wa);border-color:var(--wa);color:#fff}
+.btn-wa:hover{filter:brightness(.92)}
+.btn-danger,.btn-danger:hover,html[data-theme="dark"] .btn-danger{background:var(--danger-btn);border-color:var(--danger-btn);color:#fff}
+input,select,textarea{border-color:var(--control-line);border-radius:10px}
+input:focus,select:focus,textarea:focus{border-color:var(--brand)}
+input[type="checkbox"],input[type="radio"]{accent-color:var(--brand-fill)}
+/* Same rule for 769-900px, where polish.css has not started yet. */
+@media(min-width:769px) and (max-width:900px){@supports (overflow:clip){
+  html body.mycrm{overflow:visible;overflow-x:clip}
+  html:has(body.sheet-open),html:has(body.wf-sheet-open),html:has(.more-sheet.open),html:has(#help-panel:not([hidden])){overflow:hidden}
+}}
+a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.kanban-card:focus-visible,.flow-node:focus-visible,.cal-item:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+/* The sidebar is dark in both themes, so it needs a light ring. */
+.sidebar a:focus-visible,.sidebar button:focus-visible,.sidebar summary:focus-visible{outline-color:#a3b3ff}
+.card,.kpi{box-shadow:var(--shadow);border-color:var(--line)}
+.kpi-icon{background:var(--brand-soft);color:var(--brand)}
+.tabs a,.tabs button{font-weight:650;border-color:var(--border)}
+.tabs a.active,.tabs button.active{color:#fff}
+
+/* One switch: .switch rows and the label.check toggles crm.css draws share one size and colour. */
+.switch-track,label.check input[type=checkbox],html[data-theme="dark"] label.check input[type=checkbox]{width:44px;height:26px;min-height:26px;flex:0 0 44px;border-radius:99px;border:0;background:var(--control-line);transition:background-color .18s ease}
+.switch-track::after,label.check input[type=checkbox]::before{width:20px;height:20px;top:3px;left:3px;background:#fff}
+.switch input:checked+.switch-track,label.check input[type=checkbox]:checked,html[data-theme="dark"] label.check input[type=checkbox]:checked,label.check input[type=checkbox]:checked:hover{background:var(--brand-fill)}
+.switch input:checked+.switch-track::after,label.check input[type=checkbox]:checked::before{transform:translateX(18px)}
+label.check input[type=checkbox]:checked::after{content:none}
+
+/* Badges and chips: soft tint, strong text, readable in both themes. */
+.badge,.badge.role,.cal-chip.fu{background:var(--brand-soft);color:var(--brand-dark);font-weight:650}
+.badge.designation{background:var(--surface-2);color:var(--ink)}
+.badge[class*="stage-"],html[data-theme="dark"] .badge[class*="stage-"]{filter:none;background:var(--brand-soft);color:var(--brand-dark)}
+.badge.stage-new,.badge.stage-nurture,.badge.stage-connected,.temp-cold,[data-theme=dark] .temp-cold,.cal-chip.cl,.wf-status.is-waiting,.wf-status.is-waiting_event{background:var(--info-bg);color:var(--info)}
+.badge.stage-interested,.badge.stage-site_visit_done,.cal-chip.sv,.wf-status.is-completed{background:var(--success-bg);color:var(--success)}
+.badge.stage-booked,html[data-theme="dark"] .badge.stage-booked{background:var(--success-bg);color:var(--success);box-shadow:inset 0 0 0 1px currentColor}
+.badge.stage-attempted,.badge.stage-follow_up,.badge.stage-negotiation,.temp-warm,[data-theme=dark] .temp-warm,.cal-chip.nl{background:var(--warning-bg);color:var(--warning)}
+.badge.stage-rejected,html[data-theme="dark"] .badge.stage-rejected,.temp-hot,[data-theme=dark] .temp-hot,.wf-status.is-failed{background:var(--danger-bg);color:var(--danger)}
+.badge.stage-junk,.wf-status{background:var(--surface-2);color:var(--muted)}
+.wf-status.is-running{background:var(--brand-soft);color:var(--brand-dark)}
+.icon-btn .badge{background:var(--danger-btn);color:#fff}
+
+/* Screens that still carried their own purple. */
+body.mycrm .wf-template:hover,body.mycrm .calendar-day.today,body.mycrm .calendar-day:hover,body.mycrm .cal-col.today,body.mycrm .flow-node.is-sel,body.mycrm .flow-plus{border-color:var(--brand)}
+.calendar-day,html[data-theme="dark"] .calendar-day{background:var(--surface)}
+.calendar-day.today,.calendar-day:hover,html[data-theme="dark"] .calendar-day.today{background:var(--brand-soft)}
+.cal-item{background:var(--brand-soft);border-left-color:var(--brand)}
+[data-theme=dark] .cal-item{background:var(--brand-soft)}
+body.mycrm .flow-canvas{background-image:radial-gradient(circle,var(--border) 1px,transparent 1px)}
+body.mycrm .flow-plus{color:var(--brand)}
+body.mycrm .flow-plus:hover,body.mycrm .flow-plus:focus-visible{background:var(--brand-fill);color:#fff}
+.flow-edge[stroke="#6d5df6"],.flow-stub[stroke="#6d5df6"]{stroke:var(--brand)}
+.flow-lines marker path{fill:var(--brand)}
+body.mycrm .flow-node .fn-ico,body.mycrm .flow-pop-item .fn-ico{background:var(--brand-soft);color:var(--brand)}
+.wf-timeline li::before{background:var(--brand)}
+[data-theme=dark] .flow-node,[data-theme=dark] .flow-pop,[data-theme=dark] .flow-zoom,[data-theme=dark] .flow-plus,[data-theme=dark] .fn-tools button,[data-theme=dark] .preview-item,[data-theme=dark] .cal-col,[data-theme=dark] .seg,[data-theme=dark] .qchips .chip,[data-theme=dark] .lead-actionbar,[data-theme=dark] .token-chip{background:var(--surface-2);border-color:var(--border);color:var(--ink)}
+[data-theme=dark] .qchips .chip.on{background:var(--brand-fill);border-color:var(--brand-fill);color:#fff}
+.login-wrap{background:linear-gradient(150deg,#101a33,#24367f)}
+.biz-tag,.side-user small{color:#aeb9d6}
+.nav-item,.side-user>a{color:#dbe1f2}
+
+/* =====================================================================
+   App view (phones). Everything below is scoped to <=768px; the elements
+   premium.js adds for it stay hidden on wider screens.
+   ===================================================================== */
+.appbar-title,.appbar-search,.theme-tile{display:none}
+
+@media(max-width:768px){
+  :root{--tab-h:62px;--bar-h:calc(53px + max(8px,env(safe-area-inset-top,0px)));--r:16px;--gap:12px;--card-shadow:0 1px 2px rgba(16,24,40,.06),0 2px 8px rgba(16,24,40,.04)}
+  html[data-theme="dark"]{--card-shadow:0 1px 2px rgba(0,0,0,.35)}
+  body.mycrm{font-size:15px}
+  /* crm.css pads .main and .content both; the app bar must run edge to edge. */
+  body.mycrm .main{padding:0}
+  body.mycrm .content{padding-top:var(--gap)}
+  h1,.page-head h1{font-size:22px;letter-spacing:-.02em;margin:0 0 4px}
+  h2{font-size:16px;margin:0 0 10px}
+  h3{font-size:14.5px}
+  .subtitle{font-size:13.5px}
+  h1.is-barred{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;margin:0}
+  .content .hlp{display:none}
+  .actions-card .acc h3:has(>.hlp){display:none}
+  body:has(.fab) .page-head a.btn[href*="leads/new"]{display:none}
+
+  .card,.content .kpi{border-radius:var(--r);border-color:color-mix(in srgb,var(--line) 70%,transparent);box-shadow:var(--card-shadow);margin-bottom:var(--gap)}
+  .btn{border-radius:12px}
+  .btn:hover{box-shadow:none}
+  input,select,textarea{border-radius:12px}
+
+  /* body must not be its own scroll box, or sticky Save bars and chips never stick. */
+  @supports (overflow:clip){
+    html body.mycrm{overflow:visible;overflow-x:clip}
+    html:has(body.sheet-open),html:has(body.wf-sheet-open),html:has(.more-sheet.open){overflow:hidden}
+  }
+
+  /* ---- App bar ---- */
+  .topbar{gap:4px;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 8px max(8px,env(safe-area-inset-left));min-height:var(--bar-h);background:var(--surface);border-bottom:1px solid var(--line);backdrop-filter:none}
+  .topbar .icon-btn{width:44px;height:44px;border:0;background:transparent;border-radius:50%}
+  .topbar .icon-btn .icon{width:22px;height:22px;flex-basis:22px}
+  .topbar .icon-btn .badge{top:4px;right:3px;background:var(--danger-btn);color:#fff;font-size:11px;padding:0 5px}
+  .topbar .topbar-back{margin:0}
+  .topbar.is-app .appbar-title{display:block;min-width:0;margin:0;font-size:12px;line-height:1.3;font-weight:600;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topbar.is-app .appbar-search{display:inline-flex}
+  .topbar.is-app .top-search{display:none}
+  .topbar.is-app.searching .top-search{display:flex;padding:0}
+  .topbar.is-app.searching .top-search .icon{display:block;left:14px}
+  .topbar.is-app.searching .top-search input{border-radius:99px;padding-left:40px;background:var(--surface-2)}
+  .topbar.is-app.searching .appbar-id,.topbar.is-app.searching .top-actions{display:none}
+  .topbar.is-app #theme-toggle{display:none}
+  .stage-chips,.bulk-bar{top:var(--bar-h)}
+
+  /* ---- Tab bar ---- */
+  .bottom-nav{background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(16px);border-top:1px solid var(--line)}
+  .bottom-nav a,.bottom-nav button{color:var(--muted);min-height:var(--tab-h);font-size:11px;font-weight:650;gap:3px}
+  .bottom-nav a:hover{color:var(--muted)}
+  .bottom-nav a.active,.bottom-nav a.active:hover,.bottom-nav .active,.bottom-nav button[aria-expanded="true"]{color:var(--brand)}
+  .bottom-nav .active::before{display:none}
+  .bottom-nav .icon{width:52px;height:28px;flex:0 0 28px;padding:3px 14px;border-radius:99px;transition:background-color .2s ease}
+  .bottom-nav .active .icon,.bottom-nav button[aria-expanded="true"] .icon{background:var(--brand-soft);width:52px;height:28px;flex-basis:28px;padding:3px 14px}
+  .fab{width:56px;height:56px;border-radius:18px;right:16px;bottom:calc(var(--tab-h) + 14px + var(--safe-b))}
+  .lead-actionbar{background:var(--surface);box-shadow:0 -4px 16px rgba(16,24,40,.08)}
+
+  /* ---- More: bottom sheet ---- */
+  .more-sheet{top:auto;max-height:76vh;max-height:76dvh;border-radius:22px 22px 0 0;background:var(--surface);padding-top:0;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .more-sheet a,.more-sheet button{border:0;min-height:80px;font-size:11.5px;font-weight:650;border-radius:var(--r);overflow-wrap:anywhere}
+  .more-sheet .icon{width:22px;height:22px;flex:0 0 22px;color:var(--brand)}
+  .more-sheet a.active{background:var(--brand-soft)}
+  .more-sheet .theme-tile{display:flex}
+  .more-sheet.open{animation:sheet-up .22s ease-out}
+
+  /* ---- KPI tiles and section rows ---- */
+  .kpi-grid{gap:10px;margin:var(--gap) 0}
+  .content .kpi{min-height:104px;margin:0}
+  .kpi:hover{transform:none}
+  .kpi span.label{margin-top:8px;font-size:12.5px}
+  .kpi-icon{width:32px;height:32px}
+  .grid-2{gap:0}
+
+  /* ---- Segmented tabs ---- */
+  .tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:var(--gap)}
+  .tabs a,.tabs button{flex:0 0 auto;display:inline-flex;align-items:center;font-size:13.5px;white-space:nowrap}
+
+  /* ---- List rows (follow-ups, visits) ---- */
+  .list-row{flex-direction:column;align-items:stretch;gap:10px;padding:14px 0}
+  .list-row>div:first-child>a strong{font-size:16px;color:var(--ink)}
+  .list-row small{font-size:13px}
+  .list-row .row-actions{display:flex;flex-wrap:wrap;gap:8px}
+  .list-row .row-actions>.btn,.list-row .row-actions>.inline-form{flex:1 1 0;min-width:96px}
+  .list-row .row-actions>.badge{flex:1 1 100%;justify-content:center}
+  .list-row .inline-form .btn{width:100%}
+
+  /* ---- Table rows as cards ---- */
+  .content .table-wrap.card{box-shadow:none;border:0;padding:0;background:transparent}
+  .content .table:not(.csv-preview .table) tbody tr{border-radius:var(--r);padding:14px;margin-bottom:10px;box-shadow:var(--card-shadow);border-color:color-mix(in srgb,var(--line) 70%,transparent)}
+  .content .table tbody tr td{padding:4px 0}
+  .content .table td[data-label]::before{font-size:10.5px;letter-spacing:.05em}
+
+  /* Lead list: name, stage, details, then one-tap actions */
+  .content .table.t-lead tbody tr td.c-lead{grid-column:1/-1;order:-3}
+  .content .table.t-lead td.c-lead::before,.content .table.t-lead td.c-stage::before,.content .table.t-lead td.c-actions::before,.content .table.t-lead td.c-requirement::before{display:none}
+  .content .table.t-lead td.c-lead>a{padding:0;min-height:0;display:block}
+  .content .table.t-lead td.c-lead strong{font-size:16.5px;color:var(--ink)}
+  .content .table.t-lead td.c-lead small{font-size:13.5px}
+  .content .table.t-lead tbody tr td.c-stage{grid-column:1/-1;order:-2;display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 6px}
+  .content .table.t-lead tbody tr td.c-requirement{grid-column:1/-1;order:-1;font-size:14px;border-top:1px solid var(--line);padding-top:8px}
+  .content .table.t-lead td.c-source,.content .table.t-lead td.c-assigned,.content .table.t-lead td.c-next-follow-up{font-size:13px}
+  .content .table.t-lead tbody tr td.c-next-follow-up{grid-column:1/-1}
+  .content .table tbody tr td.row-actions{gap:8px;border-top:0;padding-top:6px}
+  /* Card buttons are links inside a cell: undo the text-link padding. */
+  .content .table td.row-actions>a.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 12px}
+  body:has(.fab) .page-head a.btn[href*="/import"]{display:none}
+
+  /* Workflow list: counters in one strip */
+  .content .table.t-workflow:not(.csv-preview .table) tbody tr{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .content .table.t-workflow td.c-workflow,.content .table.t-workflow td.c-actions{grid-column:1/-1}
+  .content .table.t-workflow td.c-workflow::before,.content .table.t-workflow td.c-actions::before{display:none}
+  .content .table.t-workflow td.c-trigger{grid-column:span 3}
+  .content .table.t-workflow td.c-status{grid-column:span 2}
+  .content .table.t-workflow td.c-enrolled::before,.content .table.t-workflow td.c-active::before,.content .table.t-workflow td.c-completed::before,.content .table.t-workflow td.c-exited::before,.content .table.t-workflow td.c-failed::before{font-size:9px;letter-spacing:-.02em;text-transform:none;white-space:nowrap}
+  .content .table.t-workflow td.row-actions{flex-wrap:wrap}
+  .content .table.t-workflow td.row-actions>*{flex:1 1 90px}
+  .content .table.t-workflow td.row-actions .btn{width:100%}
+
+  /* One-tap call / WhatsApp */
+  .content .row-actions .btn[href^="tel:"]::before,.lead-actionbar .btn[href^="tel:"]::before,.content .row-actions .btn-wa::before,.lead-actionbar .btn-wa::before{content:"";width:17px;height:17px;flex:0 0 17px;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
+  .btn[href^="tel:"]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 17v3a2 2 0 0 1-2 2A19 19 0 0 1 2 4a2 2 0 0 1 2-2h3l2 5-2.5 1.5a11 11 0 0 0 5 5L15 11l5 2z'/%3E%3C/svg%3E")}
+  .btn-wa{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5z'/%3E%3C/svg%3E")}
+  .is-opted-out a[href^="tel:"]{display:none!important}
+
+  /* ---- Pressed states and transitions ---- */
+  .btn:active,.icon-btn:active,.fab:active,.chip:active,.tabs a:active{transform:scale(.97)}
+  .bottom-nav a:active .icon,.bottom-nav button:active .icon{background:var(--brand-soft)}
+  a.kpi:active,.kanban-card:active,.content .table tbody tr:active,.more-sheet a:active,.more-sheet button:active{background:var(--brand-soft)}
+  .filters.is-sheet{border-radius:22px 22px 0 0}
+  dialog.stage-dialog.confirm-dialog[open]{animation:sheet-up .22s ease-out}
+  .content{animation:page-in .18s ease-out}
+}
+@media(max-width:380px){
+  .more-sheet{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .appbar-app{font-size:13.5px}
+}
+/* Fade only: a transform on .content would trap the fixed sheets inside it. */
+@keyframes page-in{from{opacity:0}}
+@keyframes sheet-up{from{transform:translateY(16px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.content,.more-sheet.open,dialog.stage-dialog[open]{animation:none!important}}
+
+/* ---- Team table and member dialogs ---- */
+#team-table td small{display:block}
+#team-table tr[hidden]{display:none!important}
+#team-table .row-actions{flex-wrap:nowrap}
+dialog.member-dialog{width:min(640px,calc(100vw - 32px))}
+.dialog-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.dialog-head h2{margin:0}
+.member-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.member-wide{grid-column:1/-1}
+@media(max-width:768px){
+  dialog.member-dialog{width:100%}
+  .member-grid{grid-template-columns:1fr}
+  #team-table .row-actions{flex-wrap:wrap}
+}
+
+/* ---- Lead detail: destructive actions, closed by default ---- */
+.lead-more{margin-top:14px}
+.lead-more>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.lead-more[open]>summary{margin-bottom:10px}
+
+/* ---- QA phone fixes (360-430px) ---- */
+@media(max-width:900px){
+  /* Anchors and focused fields stay clear of the app bar, Save bar and tab bar. */
+  html{scroll-padding-top:calc(70px + env(safe-area-inset-top,0px));scroll-padding-bottom:calc(150px + var(--safe-b))}
+}
+@media(max-width:768px){
+  .bottom-nav{padding-left:max(6px,env(safe-area-inset-left));padding-right:max(6px,env(safe-area-inset-right))}
+  .bottom-nav a>span,.bottom-nav button>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* Toasts drop from under the app bar, clear of cards, FAB and action bar. */
+  body.mycrm .client-toasts{top:calc(var(--bar-h) + 8px);bottom:auto}
+  .fab{transition:opacity .18s ease,transform .18s ease,visibility .18s}
+  .fab.is-away{opacity:0;transform:translateY(16px);visibility:hidden;pointer-events:none}
+
+  .content .kpi-grid>.kpi:last-child:nth-child(odd),.content .stat-tiles>.stat-tile:last-child:nth-child(odd){grid-column:1/-1}
+  .content .stat-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+
+  .list-tools{display:flex;gap:8px;margin:0 0 10px}
+  .list-tools>.btn{margin:0;justify-content:center}
+  .list-tools>.filter-toggle{flex:1 1 0;width:auto}
+  .list-tools>.select-toggle{flex:0 0 auto}
+
+  /* Guide section chips: one scrollable row below the app bar. */
+  .content .guide-toc{position:sticky;top:var(--bar-h);z-index:20;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .content .guide-toc a{flex:0 0 auto;min-height:44px}
+  .content .guide-body section{scroll-margin-top:80px}
+
+  .content p,.content code{overflow-wrap:anywhere}
+  .content input[type=file]{max-width:100%}
+
+  .topbar .icon-btn{min-width:44px;min-height:44px}
+  .content button.temp::after{content:"";position:absolute;left:-4px;right:-4px;top:50%;bottom:auto;height:44px;transform:translateY(-50%)}
+  /* Pill height; the ::after above keeps the 44px tap area. */
+  .content button.temp{min-height:0;min-width:44px;display:inline-flex;align-items:center;justify-content:center}
+  .chip,.stage-chips button,.view-chip a{min-height:44px}
+  .content .table.t-lead tbody tr td.c-stage{align-items:center}
+
+  /* Right-edge fade while a chip row has more to scroll to (class set by premium.js). */
+  .has-more-right{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent)}
+}
+
+/* Guide: phone screenshots stay phone sized and sit side by side. */
+.guide-phones{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+.guide-shot-phone{max-width:260px}
+.guide-phones .guide-shot-phone{flex:1 1 200px;margin:0}
+
+/* Team table: let row buttons wrap so none is cut off on a laptop screen. */
+#team-table .row-actions{flex-wrap:wrap;min-width:190px}
+#team-table th,#team-table td{padding-left:8px;padding-right:8px}
+
+/* ---- Bottom bar: hover, press and active feedback ---- */
+@media(max-width:900px){
+  .bottom-nav a,.bottom-nav button{-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:color .18s ease}
+  .bottom-nav .icon{transition:background-color .2s ease,transform .16s ease}
+  .bottom-nav a>span,.bottom-nav button>span:not(.nav-badge){transition:transform .16s ease}
+  .bottom-nav a:active .icon,.bottom-nav button:active .icon{background:var(--brand-soft);transform:scale(.88)}
+  .bottom-nav a:active>span,.bottom-nav button:active>span:not(.nav-badge){transform:scale(.96)}
+  .bottom-nav a.active,.bottom-nav button[aria-expanded="true"]{font-weight:800}
+  .bottom-nav a.active .icon,.bottom-nav button[aria-expanded="true"] .icon{animation:tab-pop .28s ease}
+  .bottom-nav a:focus-visible,.bottom-nav button:focus-visible{outline:2px solid var(--brand);outline-offset:-4px;border-radius:14px}
+}
+/* Hover only where there is a real pointer, so it does not stick after a tap. */
+@media(max-width:900px) and (hover:hover){
+  .bottom-nav a:hover,.bottom-nav button:hover{color:var(--brand)}
+  .bottom-nav a:hover .icon,.bottom-nav button:hover .icon{background:var(--brand-soft);transform:translateY(-2px)}
+}
+@keyframes tab-pop{0%{transform:scale(.7)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){
+  .bottom-nav .icon,.bottom-nav a>span,.bottom-nav button>span{transition:none!important;animation:none!important;transform:none!important}
+}
+
+/* ---- App-style tab bar: equal tabs, one baseline (link and button alike) ---- */
+@media(max-width:900px){
+  .bottom-nav{align-items:stretch;border-top:0;border-radius:22px 22px 0 0;box-shadow:0 -6px 24px rgba(15,23,42,.12)}
+  .bottom-nav a,.bottom-nav button{flex:1 1 0;width:0;margin:0;padding:7px 0 5px;border:0;border-radius:0;background:transparent;box-shadow:none;appearance:none;line-height:14px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px}
+  .bottom-nav .icon,.bottom-nav a.active .icon,.bottom-nav button[aria-expanded="true"] .icon{box-sizing:border-box;width:58px;height:32px;flex:0 0 32px;padding:5px 19px}
+  .bottom-nav a:active,.bottom-nav button:active{background:transparent;transform:none}
+  .bottom-nav .nav-badge{top:4px;left:calc(50% + 8px);box-shadow:0 0 0 2px var(--surface)}
+  .bottom-nav a.active .icon svg,.bottom-nav a.active svg.icon{stroke-width:2.4}
+}
+
+/* ---- Grab handle: shows that a sheet can be dragged down ---- */
+@media(max-width:900px){
+  dialog[open]::before,.help-panel .help-head::before,.filters.is-sheet .sheet-head::before,.wf-sheet-head::before{content:"";position:absolute;top:6px;left:50%;width:38px;height:4px;margin-left:-19px;border-radius:4px;background:var(--line)}
+  .help-panel .help-head,.filters.is-sheet .sheet-head,.wf-sheet-head{position:relative;padding-top:16px}
+  .more-sheet,dialog[open],.help-body,.filters.is-sheet,.sheet-on{overscroll-behavior:contain}
+}
+
+/* ---- Mobile App: download block, QR, connect steps ---- */
+.apk-block{margin:0 0 16px}
+.apk-facts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.apk-facts>div{background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.apk-facts dt{font-size:12px;color:var(--muted)}
+.apk-facts dd{margin:0;font-weight:700}
+.apk-row{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.apk-row>div{flex:1 1 220px;min-width:0}
+.qr-box{margin:8px 0;max-width:180px}
+.qr-box svg{display:block;width:160px;height:160px;border-radius:8px;border:1px solid var(--line)}
+.qr-box figcaption{font-size:12px;margin-top:6px}
+.connect-steps{padding-left:20px}
+.connect-steps>li{margin:0 0 12px}
+/* Sidebar More: its open/close arrow stays in view while the list scrolls. */
+.sidebar details.nav-more[open]>summary{position:sticky;top:0;z-index:2;background:var(--sidebar)}
+/* A long app name takes two lines at most in the sidebar. */
+body:not(.sidebar-collapsed) .sidebar .brand-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-width:0;overflow-wrap:anywhere}

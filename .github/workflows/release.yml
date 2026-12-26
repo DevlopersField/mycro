@@ -1,0 +1,33 @@
+name: Release plugin
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag is the plugin version
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          grep -q "^ \* Version: $VER\$" mycrm-standalone.php
+          grep -q "define('MYCRMS_VERSION', '$VER');" mycrm-standalone.php
+          find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l > /dev/null
+          echo "VER=$VER" >> "$GITHUB_ENV"
+      - name: Build zip and checksum
+        run: |
+          mkdir -p out/mycrm-standalone
+          rsync -a --exclude .git --exclude .github --exclude android-app --exclude docs --exclude database --exclude theme --exclude out --exclude '*.md' ./ out/mycrm-standalone/
+          cd out
+          zip -qr "mycrm-standalone-$VER.zip" mycrm-standalone
+          sha256sum "mycrm-standalone-$VER.zip" > "mycrm-standalone-$VER.zip.sha256"
+          # Changes of this version, from readme.txt
+          awk -v v="= $VER =" '$0==v{on=1;next} on&&/^= /{exit} on' mycrm-standalone/readme.txt > notes.txt
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Only one .zip: the CRM updater takes the .zip and the .sha256 of a release.
+        run: gh release create "$GITHUB_REF_NAME" "out/mycrm-standalone-$VER.zip" "out/mycrm-standalone-$VER.zip.sha256" --title "MyCRM $VER" --notes-file out/notes.txt

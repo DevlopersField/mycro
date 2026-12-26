@@ -1,0 +1,98 @@
+/* Sidebar "More" group */
+.nav-more{display:flex;flex-direction:column}
+.nav-more>summary{cursor:pointer;list-style:none}
+.nav-more>summary::-webkit-details-marker{display:none}
+.nav-more{border-top:1px solid rgba(255,255,255,.12);margin-top:6px;padding-top:6px}
+.nav-more-end{margin-left:auto;display:flex;align-items:center;gap:6px}
+.nav-more-end svg{width:16px;height:16px;transition:transform .2s ease}
+.nav-more[open] .nav-more-end svg{transform:rotate(180deg)}
+.nav-more-count{font-size:11px;line-height:18px;min-width:18px;text-align:center;border-radius:9px;background:rgba(255,255,255,.14)}
+.nav-more[open] .nav-more-count{display:none}
+.nav-more-list{display:flex;flex-direction:column;gap:2px;margin:2px 0 0 10px;padding-left:4px;border-left:1px solid rgba(255,255,255,.14)}
+/* Narrow indent and padding, so "Features & Access" fits beside a scrollbar. */
+body:not(.sidebar-collapsed) .sidebar .nav-more-list .nav-item{padding-left:8px;padding-right:6px;gap:8px}
+.nav-more[open] .nav-more-list{animation:nav-more-in .2s ease}
+@keyframes nav-more-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+body.sidebar-collapsed .nav-more-end{display:none}
+body.sidebar-collapsed .nav-more-list{margin-left:0;padding-left:0;border-left:0}
+@media(prefers-reduced-motion:reduce){.nav-more-end svg{transition:none}.nav-more[open] .nav-more-list{animation:none}}
+
+/* Features & Access screen */
+.ax-presets,#ax-overrides{margin-bottom:16px}
+.ax-row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.ax-save{margin-top:14px;align-items:center}
+.ax-scroll{overflow-x:auto;margin-bottom:18px}
+.ax-table{width:100%;border-collapse:collapse}
+.ax-table th,.ax-table td{padding:4px 8px;border-bottom:1px solid rgba(128,128,128,.22);text-align:center;vertical-align:middle}
+.ax-table th[scope="row"],.ax-table thead th:first-child{text-align:left;min-width:150px}
+.ax-table th[scope="row"]{position:sticky;left:0;background:var(--surface,Canvas)}
+.ax-box{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:40px;margin:0;cursor:pointer}
+.ax-box input{width:20px;height:20px;margin:0}
+.ax-table select{min-width:130px}
+.ax-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.ax-table tr.ax-off td{opacity:.45}
+
+/* Keep the wide matrix scrolling inside its own box on phones. */
+.ax-scroll{max-width:100%}
+fieldset:has(.ax-scroll),.card:has(.ax-scroll),form:has(.ax-scroll){min-width:0;max-width:100%}
+/* Hidden labels are absolute: keep them inside the scroller, or they widen the page. */
+.ax-scroll,.ax-box{position:relative}
+
+/* Labels never wrap or spill while the sidebar changes width. */
+@media(min-width:901px){
+  .sidebar nav{overflow-x:hidden}
+  .sidebar .nav-item{white-space:nowrap;overflow:hidden;flex-shrink:0}
+  .sidebar .nav-label{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  body.sidebar-collapsed .sidebar .nav-label,body.sidebar-collapsed .sidebar .nav-more-end{display:none!important}
+}
+
+/* Sticky column names: under the top bar on wide screens, inside the scroll box on narrow ones. */
+.ax-form>.card{margin-bottom:16px}
+.ax-head{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;margin-bottom:12px}
+.ax-head>div{flex:1 1 340px}
+.ax-head p{margin-bottom:0}
+.ax-find{flex:0 1 240px;margin:0}
+.ax-table{border-collapse:separate;border-spacing:0}
+.ax-table thead th{position:sticky;top:0;z-index:3;padding:10px 8px;background:var(--surface-2);border-bottom:2px solid var(--line);font-size:13px;line-height:1.25}
+.ax-table thead th:first-child{left:0;z-index:4}
+.ax-table tbody tr:not(.ax-group):hover>*{background:var(--surface-2)}
+.ax-table .ax-group th{padding:16px 8px 6px;text-align:left;border-bottom:1px solid var(--line);color:var(--muted);font-size:12px;font-weight:700}
+.ax-table input[type=checkbox]{accent-color:var(--brand-fill)}
+.ax-on input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;width:40px;height:24px;min-width:40px;min-height:0;padding:0;border:0;border-radius:12px;background:var(--control-line);background-image:none!important;cursor:pointer;transition:background .15s}
+.ax-on input[type=checkbox]::before{content:"";position:absolute;inset:3px auto auto 3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
+.ax-on input[type=checkbox]:checked{background:var(--brand-fill)}
+/* The general dark checkbox rules in crm.css are stronger than the two above. */
+html[data-theme="dark"] .ax-on input[type=checkbox]{border:0;background-color:var(--control-line)}
+html[data-theme="dark"] .ax-on input[type=checkbox]:checked{background-color:var(--brand-fill)}
+.ax-on input[type=checkbox]:checked::before{transform:translateX(16px)}
+.ax-on input[type=checkbox]:disabled{opacity:.5;cursor:default}
+.ax-on input[type=checkbox]:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.ax-table tr.ax-off td{opacity:1}
+.ax-table tr.ax-off th[scope="row"]{color:var(--muted);font-weight:500}
+.ax-table tr.ax-off td:not(.ax-on)>*{opacity:.4}
+.ax-bar{position:sticky;bottom:0;z-index:20;display:flex;align-items:center;gap:12px;margin-bottom:16px;padding:12px 18px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 -6px 18px rgba(16,24,40,.08)}
+@media(min-width:1200px){
+  .ax-form .ax-scroll{overflow:visible}
+  .ax-form .ax-table thead th{top:var(--ax-top,64px)}
+}
+@media(min-width:601px) and (max-width:1199px){.ax-scroll{max-height:70vh;overflow:auto}}
+@media(max-width:900px){.ax-bar{bottom:calc(72px + env(safe-area-inset-bottom,0px))}}
+@media(prefers-reduced-motion:reduce){.ax-on input[type=checkbox],.ax-on input[type=checkbox]::before{transition:none}}
+
+/* Phones: one card per row, so nothing is cut off and there is no sideways scroll. */
+@media(max-width:600px){
+  .ax-labelled .ax-group{display:block;padding:14px 0 0}
+  .ax-labelled .ax-group th{display:block;padding:0 0 4px}
+  .ax-find{flex-basis:100%}
+  .ax-table.ax-labelled,.ax-labelled tbody{display:block}
+  .ax-labelled thead{display:none}
+  .ax-labelled tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .ax-labelled th[scope="row"]{display:block;position:static;grid-column:1/-1;min-width:0;padding:0;border:0;background:transparent;font-size:14px;text-align:left}
+  .ax-labelled td{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0;padding:4px 0;border:0;font-size:12px;overflow-wrap:anywhere}
+  .ax-labelled td::before{content:attr(data-label);color:var(--muted);text-align:center;line-height:1.25}
+  .ax-labelled td:empty{display:none}
+  .ax-labelled td:has(select){grid-column:1/-1;align-items:stretch}
+  .ax-labelled td:has(select)::before{text-align:left}
+  .ax-labelled select{width:100%;min-width:0;min-height:44px}
+  .ax-labelled .ax-box{min-height:44px}
+}

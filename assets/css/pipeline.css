@@ -1,0 +1,21 @@
+/* Pipeline editor and coloured stages */
+.badge.has-color{border-left:4px solid var(--stage)}
+.kanban-col[style]{border-top:4px solid var(--stage)}
+.pl-stages{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:12px}
+.pl-stage{display:grid;grid-template-columns:auto minmax(160px,2fr) 70px 90px 100px;gap:10px;align-items:end;border:1px solid var(--line,#e2e5ec);border-radius:12px;padding:12px}
+.pl-stage label{margin:0;min-width:0}
+body.mycrm .pl-stage input[type=color]{-webkit-appearance:none;appearance:none;width:100%;height:46px;min-height:44px;padding:5px!important;cursor:pointer}
+.pl-stage input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.pl-stage input[type=color]::-webkit-color-swatch{height:32px;border:1px solid var(--line);border-radius:7px}
+.pl-stage input[type=color]::-moz-color-swatch{border:0;border-radius:7px}
+.pl-rules{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:4px 16px;border:0;padding:0;margin:0}
+.pl-rules label{min-height:44px;display:flex;align-items:center;gap:8px}
+.pl-stage>label:last-child{grid-column:2/3}
+.pl-move{display:grid;gap:4px}
+.pl-move .icon-btn{min-width:44px;min-height:44px}
+.pl-stage.dragging{opacity:.5}
+@media (max-width:640px){
+ .pl-stage{grid-template-columns:1fr 1fr}
+ .pl-move{grid-column:1/-1;display:flex;justify-content:flex-end}
+ .pl-name,.pl-rules,.pl-stage>label:last-child{grid-column:1/-1}
+}

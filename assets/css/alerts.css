@@ -1,0 +1,35 @@
+/* WhatsApp Alerts */
+.al-page{max-width:760px}
+.al-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.al-head h2,.al-status form{margin:0}
+.al-page label.check span{min-width:0}
+.al-page label.check small,.al-page .list-row small{display:block;font-weight:400}
+.al-times,.al-filter{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;align-items:end}
+.al-filter .btn{grid-column:1/-1;justify-self:start}
+.al-role{border-top:1px solid var(--line)}
+.al-role summary{gap:8px;display:flex;justify-content:space-between;align-items:center;min-height:48px;font-weight:650;cursor:pointer}
+.al-role:last-of-type{border-bottom:1px solid var(--line);margin-bottom:14px}
+.al-page .list-row>div{min-width:0}
+.al-row p{margin:4px 0;overflow-wrap:anywhere}
+.al-row form{margin:0;flex:0 0 auto}
+@media(max-width:768px){.al-page .btn{min-height:44px}.al-status .btn{width:100%}.al-status .btn-row>*{flex:1 1 100%}}
+html[data-theme="dark"] .al-page input[type=time]{color-scheme:dark}
+.al-person .al-head{margin-bottom:12px}.al-person small{display:block}.al-person input[type=tel]{min-height:44px}.al-person .btn-row{margin:0}
+.al-page ol{margin:0 0 12px;padding-left:20px}
+@media(max-width:768px){.al-page .tabs{flex-wrap:wrap}.al-page .tabs a{padding-inline:14px}.al-person .btn-row>.btn{flex:1}}
+.al-days{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px;margin-bottom:14px}
+.al-days label{position:relative;margin:0}
+.al-days input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;opacity:0;cursor:pointer}
+.al-days span{display:grid;place-items:center;min-height:44px;border:1px solid var(--line);border-radius:10px}
+.al-days input:checked+span{background:var(--brand-fill,var(--brand));border-color:var(--brand-fill,var(--brand));color:#fff}
+.al-days input:focus-visible+span{outline:3px solid var(--focus)}
+.al-person form{margin:0}
+@media(max-width:768px){.al-person .btn-row>form{flex:1}.al-person .btn-row>form>.btn{width:100%}}
+/* Phone: title row in one line, buttons as wide as the card */
+@media(max-width:768px){
+  .al-page>.page-head{flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:space-between}
+  .al-page>.page-head .btn{flex:0 0 auto}
+  section.al-person .btn-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  section.al-person .btn-row .btn{width:100%;padding-inline:6px}
+  .al-page form.card>.btn[type=submit],.al-filter .btn{width:100%;justify-self:stretch}
+}

@@ -1,0 +1,20 @@
+/* Top search results. */
+.gs-list{position:fixed;z-index:1200;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;padding:6px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px rgba(16,24,40,.18)}
+.gs-list[hidden]{display:none}
+html[data-theme="dark"] .gs-list{box-shadow:0 14px 40px rgba(0,0,0,.55)}
+.gs-list .gs-row{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;margin:0;padding:8px 10px;box-sizing:border-box;border:0;border-radius:10px;background:transparent;box-shadow:none;color:var(--ink);font:inherit;font-size:14px;font-weight:500;text-align:left;text-decoration:none;cursor:pointer;transform:none}
+.gs-list .gs-row:hover,.gs-list .gs-row.is-active{background:var(--surface-2);color:var(--ink);text-decoration:none}
+.gs-list .gs-row.is-active{outline:2px solid var(--brand);outline-offset:-2px}
+.gs-icon{display:flex;flex:none;width:20px;color:var(--muted)}
+.gs-icon .icon{width:18px;height:18px}
+.gs-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gs-list small{flex:none;color:var(--muted);font-size:12px}
+.gs-none{margin:0;padding:12px;color:var(--muted)}
+/* The list already says what Enter will do. */
+body.gs-on .search-hint{display:none}
+/* Leads turned off for this user: the box still finds screens and settings. */
+body.gs-noleads .topbar:not(.is-app) .top-search,body.gs-noleads .topbar.searching .top-search{display:flex!important}
+@media(max-width:768px){
+  .gs-list{border-width:0 0 1px;border-radius:0 0 14px 14px}
+  .gs-list .gs-row{min-height:48px;font-size:15px}
+}

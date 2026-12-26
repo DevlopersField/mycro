@@ -1,0 +1,26 @@
+/* Public form page. Standalone and light: it is shown inside other websites. */
+*{box-sizing:border-box}
+html{color-scheme:light}
+body{margin:0;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#172033;background:#fff;overflow-wrap:anywhere}
+body.hosted{background:#f3f5fa;padding:16px 12px calc(24px + env(safe-area-inset-bottom,0px))}
+main{max-width:520px;margin:0 auto}
+body.hosted main{background:#fff;border:1px solid #dfe5ef;border-radius:16px;padding:20px 16px}
+body.embed main{padding:4px}
+h1{font-size:22px;margin:0 0 16px}
+label,legend{display:block;font-weight:600;font-size:14px}
+label{margin:0 0 14px}
+fieldset{border:0;padding:0;margin:0 0 14px;min-width:0}
+legend{padding:0}
+input,select,textarea{display:block;width:100%;min-height:48px;margin-top:6px;padding:11px 12px;font:inherit;font-weight:400;color:inherit;background:#fff;border:1px solid #c9d1e0;border-radius:10px}
+input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:3px solid #b3bdec;border-color:#2f45b0}
+.phone{display:flex;gap:8px}
+.phone select{width:100px;flex:0 0 auto}
+.phone input{flex:1;min-width:0}
+label.check{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;font-weight:400;font-size:15px}
+.check input{width:22px;height:22px;min-height:0;margin:0;flex:0 0 auto;accent-color:#2f45b0}
+fieldset+button,.check+button{margin-top:14px}
+button,.button{display:block;width:100%;min-height:50px;padding:13px;border:0;border-radius:10px;background:#2f45b0;color:#fff;font-family:inherit;font-size:16px;font-weight:600;line-height:1.4;text-align:center;text-decoration:none;cursor:pointer}
+.req,.error{color:#b42318}
+.error{display:block;font-size:13px;font-weight:400;margin-top:4px}
+.notice{background:#fdecea;color:#8a1c12;border-radius:10px;padding:10px 12px}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}

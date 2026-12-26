@@ -4,7 +4,7 @@ Tags: crm, real estate, leads, whatsapp, follow-up
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.14.0
+Stable tag: 1.40.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -35,9 +35,183 @@ The package is a plugin. Upload it under Plugins, not Appearance > Themes.
 No. Click-to-Chat works immediately. The Business API connection is optional and requires Meta setup, a dedicated number, an access token, and an approved template.
 
 = Is data deleted on uninstall? =
-No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling.
+No, data is retained by default. The Owner can explicitly enable data deletion in CRM Settings before uninstalling. That also permanently removes images uploaded through the CRM, except those found in use elsewhere on the site.
 
 == Changelog ==
+
+= 1.40.0 =
+* New Messages screen: every WhatsApp text, team email and alert in one place, with shortcode buttons and a live preview.
+* One list of shortcodes that works everywhere. New: {visit_date}, {followup_date}, {agent_name}, {business_name}. The older names still work.
+* Contact details are in one place: Settings > Contact / Public Pages. A wrong number or email is refused with a clear note.
+* Public pages: the signed-in Owner sees "Edit contact details" on the page. Calmer design in the theme.
+* A changed number shows on the public pages at once (host cache: within a minute).
+
+= 1.39.0 =
+* Landing page: new layout with three steps and your contact details. A landing page you edited yourself is not changed.
+* New Contact page with phone, WhatsApp, email, address and your first live CRM form. Its entries become leads.
+* Privacy Policy and Terms list phone, WhatsApp, email and address when they are saved in Settings > Website / Public Pages.
+* Integrations: Connect and Manage show only what to fill in or press. The i shows only the steps.
+
+= 1.38.0 =
+* Integrations: no windows any more. Connect, Manage and the i open a panel below the row, one at a time. Back, Escape or Close closes it.
+* Facebook: everything is in the panel: privacy link to copy, app details, Pages, forms, past leads. Option A is your own Page, Option B is Zapier, Pabbly or Make.
+* Facebook: "Real leads ready" is shown only after you tick "App is Live".
+* Website: Option A is this website, Option B is a different website or form.
+* Login with Facebook or Google opens in the same tab. "Save and connect" does both in one step.
+* The landing page and Privacy Policy open for everyone, also when you are logged in. The button shows "Login" to visitors and "Open CRM" to your team.
+* The Privacy Policy page stays public even when its footer link is switched off.
+
+= 1.37.0 =
+* New: simple landing page with your business name, logo and Call, WhatsApp and Email buttons. It replaces the old sales page.
+* New: public Privacy Policy page, plus optional Terms and Data Deletion pages, linked from the landing page and the login screen.
+* New: Settings > Website / Public Pages for headline, contact details and on/off switches. Empty details are not shown.
+* The text of these pages can be edited in the WordPress block editor.
+* Landing page off: visitors go to the CRM login, unless the site has a home page of its own.
+
+= 1.36.0 =
+* Integrations: clean list. All setup steps, keys and URLs are behind the i of each row.
+* One Facebook login and one Google login. If an older version saved several, one stays; leads are never deleted.
+* Facebook: new leads are also checked every 15 minutes on live sites. The exact reason is shown when no Page is found.
+* Website: shows which way is active (CRM form, your own form, or both) and lets you choose where each field goes.
+* Google Ads: URL and key can be copied separately.
+
+= 1.35.2 =
+* Integrations: Meta shows Connect until you log in with Facebook, also when a Lead Sources URL for Meta is active.
+
+= 1.35.1 =
+* Meta: a form or Page that is switched on again starts from now. Leads that came while it was off no longer arrive as new.
+* Integrations: last sync per form, and "Review pending" on the list.
+
+= 1.35.0 =
+* Integrations is one clear list with Connect and Manage.
+* Meta: log in with Facebook in a popup, tick Pages, done. Several Facebook accounts at the same time. A lead is never added twice.
+* Meta: import past leads by date with progress and history. Past leads start no messages or automations.
+* Meta: where instant delivery is not possible, the CRM checks for new leads every 15 minutes.
+* Google: log in with Google and turn rows of Google Sheets into leads. Several Google accounts at the same time.
+* Each login shows its health, with Reconnect when it has ended.
+
+= 1.34.6 =
+* Landing page: switched on by itself when the WordPress home page is still empty. A real home page is never replaced.
+* Landing page: after an update or a change of its settings, LiteSpeed and the Hostinger CDN are told to drop old copies of the home page.
+
+= 1.34.5 =
+* Features & Access: the switches no longer show a tick in dark mode.
+
+= 1.34.4 =
+* Two-step login with an authenticator app and backup codes (Profile > Security). Owners and Managers can reset it on the Team page.
+* Features & Access: switch Huddle and Team Chat on or off, and stop the repeated checks for calls and messages (app 2.9.3).
+* Features & Access: grouped screens, search, switches, and column names and Save that stay in view.
+* Central lead access check on every CRM form, before the form's own check.
+* New database indexes for phone sync, automations and the lead timeline.
+
+= 1.33.2 =
+* Fewer server requests: browsers and phones (app 2.9.2) check for huddles and messages every 15 to 30 seconds. A huddle rings for 60 seconds.
+
+= 1.33.1 =
+* Fixes: an answered huddle stops ringing in every tab, chat keeps Hindi and emoji joiners, Leads table names no longer break by letter.
+
+= 1.33.0 =
+* Team chat: one-to-one messages with sent and seen marks, Clear chat, unread badge and phone notifications (app 2.9.0).
+
+= 1.32.0 =
+* Huddle: one-to-one voice and video between team members, screen share and a shared pencil.
+* The phone app (2.6.0) can ring for huddles.
+* Settings > Advanced > Delete all leads (Owner, type DELETE).
+* Huddle button on the Team page. Charts, scrollbars and highlights follow the chosen color theme.
+
+= 1.31.0 =
+* One phone app can connect to several CRMs (app 2.5.0). A CRM then gets only calls with its own leads.
+* The app download is named after your CRM.
+* Profile > Appearance: light, dark or device mode, and six color themes.
+* Huddle: declining or hanging up stops it for both and closes the window. The phone no longer gets a cached "no call".
+* Sidebar arrow and other fixed purples follow the color theme.
+* Settings and Profile tabs have their own address: a refresh or Save stays on the tab.
+
+= 1.30.0 =
+* Property amenities and a sample CSV. Bad photo links are refused. Search finds properties, projects and forms by name.
+* Follow-up tabs no longer overlap. Lead form keeps the WhatsApp consent after an error. Chatbot answers the price when a visit is asked in the same message.
+
+= 1.29.0 =
+* Optional Redis cache for counts and reports (set MYCRM_REDIS_HOST in wp-config.php).
+* JPG and PNG photos are saved as WebP, at most 1920px.
+* Pages for follow-ups, properties, projects, notifications and the Bin.
+* Search waits for a pause in typing. Less layout shift. Guide and screenshots updated.
+
+= 1.28.0 =
+* Security fixes for WhatsApp numbers, chat access, alert loops and queued alerts.
+* Guide search and setup checklist. Bot, webhook and screen fixes.
+
+= 1.27.0 =
+* One WhatsApp Setup screen in 4 steps. Shorter guides.
+
+= 1.26.0 =
+* Bot Brain and Update Bot.
+* WhatsApp Alerts: people, schedules, guide.
+* Automations screen shows why a workflow is not running.
+* Photo upload, period arrows, button icons, Assign to on lead cards, notification sheet.
+* App 2.4.4: notifications arrive with the app closed (every 10 to 17 minutes).
+
+= 1.25.0 =
+* WhatsApp Chatbot (no AI): inbox, test chat, training, Talk Improver, Bot Knowledge.
+* Free WhatsApp alerts for the team, inside the 24-hour window.
+* WhatsApp Queue, Chatbot and Alerts moved under More.
+
+= 1.24.0 =
+* Pipelines: filter and columns in Automations, pipeline box in Add Lead and Forms; board stage changes ask before saving; every card shows its next step.
+* Integrations and Lead Sources show the same status, with last lead, last sync and last error. Meta steps are previewed.
+* Forms can leave leads unassigned; form leads are recorded as System; test leads are clearly marked and delete for good.
+* Updates moved to Settings > Advanced; old capture webhook marked Legacy.
+* Screens: sidebar, lead page, Today panel, dark mode ticks, "Last active", permission to edit pipelines.
+
+= 1.23.0 =
+* New: "Export leads" (every filtered lead, all pages) and a Bin that keeps deleted leads for 30 days.
+* Fixed: enquiries and phone numbers no longer lost; WhatsApp queue checks before sending; no repeat follow-up messages; consent record kept on lead edits; phone search, due counts and Kanban dates.
+* Security: phone access limits, Disconnect revokes the phone, unauthenticated sync option write blocked.
+* Phone app 2.4.0: alerts, in-app update, printing, safer recording matching and retries.
+* Screens: bulk actions layout, single tick and drop-down arrows, updated Guide.
+
+= 1.22.0 =
+* Call recordings: more file types accepted, "Recent call recordings" on the Dashboard, "With recordings" tab in Call Reports, phone sync status on Mobile App.
+* Phone app 2.3.0: Recordings tab with player and Send to lead, folder browser, Test screen, Open CRM inside the app, CRM name and logo.
+* Leads: a second number (family, office), also used to match calls.
+* Phone layout: app name and profile in the top bar, More sheet, search finds screens and actions.
+* Security: author pages hidden, wp-login.php attempt limit, phones disconnected on password change.
+
+= 1.21.0 =
+* Pipelines: several pipelines, editable stages (name, order, colour, chance, Open/Won/Lost, required fields, auto follow-up). Deleting a stage asks where its leads go.
+* "+ Add new" inside the Source, Stage, Lost reason and Pipeline dropdowns.
+* Integrations page, direct Meta Lead Ads connection (needs your own Meta app and public HTTPS), form builder with hosted page, embed and QR.
+* Lead intake: the Owner gets leads nobody can take, per-source last error, one-click QA test lead. Old /leads/capture marked deprecated.
+* WhatsApp and GitHub tokens are stored encrypted. Rolling back to 1.20.0 means entering them again.
+
+= 1.20.0 =
+* Dashboard opens with "Today"; simpler daily-first menu; Owner getting-started checklist.
+* Phone app 2.0: guided pairing, status screen, WhatsApp queue sent from your own phone.
+* WhatsApp setup wizard (Free or official Meta Cloud API) and a step-by-step Guide.
+
+= 1.19.0 =
+* Faster duplicate-phone checks using indexed phone columns.
+* Fixes: lead edit no longer resets stage or assignee; stage undo and follow-up date edits; reports and targets; CSV and webhook intake; automations; campaigns; call merging; mobile layout and accessibility.
+* New: optional "lead calls only" upload setting (off by default; update the phone app first).
+
+= 1.18.0 =
+* Reports: quick periods, day / week / month breakdown, comparison with the previous period, breakdown in the CSV.
+
+= 1.17.1 =
+* Full QA pass: security, pipeline move, save prompt, automations on lead edit, performance, phone and desktop layout, Android fixes.
+
+= 1.17.0 =
+* WhatsApp and call recording guide, app download block and QR, app restyle, follow-up sync, duplicate-call guard, loading skeleton, drag to close, UI fixes.
+
+= 1.16.0 =
+* Features & Access, WhatsApp Queue (free mode), Campaigns, Funnels, Lead Sources, Untouched Leads, bulk actions, new charts and Guide.
+
+= 1.15.1 =
+* App-style phone layout, new colour palette and switches, form and date fixes.
+
+= 1.15.0 =
+* Timezone, secret masking, delete confirmation, form value and data accuracy fixes.
+* Mobile app layout, premium automations, property matching, saved views, booking tracker, source ROI, amounts in words.
 = 1.14.0 =
 * Easier to use: small (i) help icons beside 30 fields and headings explain what each one means. Tap or hover to read.
 * New floating ? Help button with 8 quick answers and a link to the full Guide.

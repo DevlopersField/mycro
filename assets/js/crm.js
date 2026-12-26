@@ -6,7 +6,12 @@
       region.setAttribute('aria-live','polite');document.body.appendChild(region);}
     var el=document.createElement('div');el.className='client-toast'+(type==='error'?' error':'');
     el.setAttribute('role',type==='error'?'alert':'status');el.textContent=message;region.appendChild(el);
-    setTimeout(function(){el.remove();},5200);
+    if(type!=='error'){setTimeout(function(){el.remove();},5200);return;}
+    // Errors stay until dismissed. A repeat of the same message replaces the old one instead of stacking.
+    region.querySelectorAll('.client-toast.error').forEach(function(t){if(t!==el&&t.getAttribute('data-msg')===String(message))t.remove();});
+    el.setAttribute('data-msg',message);
+    var x=document.createElement('button');x.type='button';x.className='toast-x';x.textContent='×';x.setAttribute('aria-label','Dismiss');
+    x.addEventListener('click',function(){el.remove();});el.appendChild(x);
   };
   function toast(message,type){window.mycrmToast(message,type);}
 
@@ -17,13 +22,19 @@
       var n0=document.getElementById('unsaved-note');if(n0)n0.hidden=true;
     }
     form.addEventListener('submit',function(e){
-      var btn=form.querySelector('button[type="submit"],input[type="submit"]');
-      if(btn&&!form.hasAttribute('data-no-loading')){
+      // Lock the button that was pressed, not the first one in the form.
+      var btn=e.submitter||form.querySelector('button[type="submit"],input[type="submit"]');
+      // A download leaves the page open, so its button must stay usable.
+      var act=form.querySelector('input[name="action"]');
+      var download=btn&&/export|download/i.test([btn.name,btn.value,btn.getAttribute('formaction'),act&&act.value].join(' '));
+      if(btn&&!download&&!form.hasAttribute('data-no-loading')){
         setTimeout(function(){ if(e.defaultPrevented) return; btn.classList.add('is-loading');btn.disabled=true; },0); // skip when a confirm() or validation cancelled the submit
       }
     });
     window.addEventListener('pageshow',function(ev){ if(ev.persisted){form.querySelectorAll('button.is-loading').forEach(function(b){b.classList.remove('is-loading');b.disabled=false;});} });
     form.addEventListener('input',function(e){if(!e.isTrusted)return;
+      // Search/filter forms, dialogs and the bulk row selection hold nothing to lose.
+      if(form.method==='get'||form.method==='dialog'||form.id==='bulk-form')return;
       var note=document.getElementById('unsaved-note');
       var isSettings=!!form.querySelector('input[name="action"][value="mycrms_save_settings"]');
       if(isSettings&&note){
@@ -39,8 +50,26 @@
       }else{form.dataset.dirty='1';}});
   });
   window.addEventListener('beforeunload',function(e){
-    if(document.querySelector('form[data-dirty="1"]')){e.preventDefault();e.returnValue='';}
+    if(document.querySelector('form[data-dirty="1"]')){
+      e.preventDefault();e.returnValue='';
+      // "Stay" keeps the page: the pressed button must not remain disabled. Timers resume after the prompt closes.
+      setTimeout(function(){document.querySelectorAll('button.is-loading,input.is-loading').forEach(function(b){b.classList.remove('is-loading');b.disabled=false;});},100);
+    }
   });
+  // Saving a form must not warn about its own changes. Runs last, so a cancelled submit stays dirty.
+  window.addEventListener('submit',function(e){if(!e.defaultPrevented)delete e.target.dataset.dirty;});
+
+  // Plain http has no clipboard API, and password fields cannot be copied from directly.
+  window.mycrmCopy=function(text){
+    function fallback(){
+      var t=document.createElement('textarea');t.value=text;t.setAttribute('readonly','');t.style.position='fixed';t.style.opacity='0';
+      document.body.appendChild(t);t.select();
+      var ok=false;try{ok=document.execCommand('copy');}catch(x){}
+      t.remove();return ok?Promise.resolve():Promise.reject();
+    }
+    if(navigator.clipboard&&window.isSecureContext)return navigator.clipboard.writeText(text).catch(fallback);
+    return fallback();
+  };
 
   document.querySelectorAll('.password-toggle').forEach(function(btn){
     btn.addEventListener('click',function(){
@@ -63,8 +92,7 @@
       var input=document.getElementById(btn.getAttribute('data-copy-target'));
       if(!input)return;
       var value=input.value||input.textContent;
-      if(navigator.clipboard){navigator.clipboard.writeText(value).then(function(){toast('Copied.');});}
-      else{input.select&&input.select();document.execCommand('copy');toast('Copied.');}
+      window.mycrmCopy(value).then(function(){toast('Copied.');},function(){toast('Copy failed. Select the text and copy it yourself.','error');});
     });
   });
   var strength=document.getElementById('password-strength');
@@ -82,13 +110,17 @@
   }
   document.querySelectorAll('textarea[data-template-preview]').forEach(function(area){
     var meta=document.getElementById(area.getAttribute('data-template-preview'));
-    function update(){if(meta)meta.textContent=area.value.length+' characters · Preview: '+
-      area.value.replace('{name}','Ramesh').replace('{property}','3 BHK in Andheri').replace('{business_number}','+91 98765 43210');}
+    function update(){if(meta)meta.textContent=area.value.length+' characters';}
     area.addEventListener('input',update);update();
   });
   document.querySelectorAll('[data-tabs]').forEach(function(group){
     var buttons=group.querySelectorAll('[data-tab-button]');
-    buttons.forEach(function(btn){
+    buttons.forEach(function(btn,i){
+      btn.setAttribute('role','tab');btn.setAttribute('aria-selected',btn.classList.contains('active')?'true':'false');
+      btn.addEventListener('keydown',function(e){
+        var step=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(!step)return;
+        e.preventDefault();var next=buttons[(i+step+buttons.length)%buttons.length];next.focus();next.click();
+      });
       btn.addEventListener('click',function(){
         buttons.forEach(function(b){b.classList.toggle('active',b===btn);b.setAttribute('aria-selected',b===btn?'true':'false');});
         document.querySelectorAll('[data-tab-panel]').forEach(function(panel){
@@ -105,13 +137,67 @@
     moreBtn.addEventListener('click',function(){
       var open=moreSheet.classList.toggle('open');
       moreBtn.setAttribute('aria-expanded',open?'true':'false');
+      if(open)moreSheet.scrollTop=0;
     });
+    var moreClose=moreSheet.querySelector('.more-close');
+    if(moreClose)moreClose.addEventListener('click',function(){moreSheet.classList.remove('open');moreBtn.setAttribute('aria-expanded','false');moreBtn.focus({preventScroll:true});});
     document.addEventListener('click',function(e){
       if(moreSheet.classList.contains('open')&&!moreSheet.contains(e.target)&&e.target!==moreBtn&&!moreBtn.contains(e.target)){
         moreSheet.classList.remove('open');moreBtn.setAttribute('aria-expanded','false');
       }
     });
+    document.addEventListener('keydown',function(e){
+      if(e.key==='Escape'&&moreSheet.classList.contains('open')){moreSheet.classList.remove('open');moreBtn.setAttribute('aria-expanded','false');moreBtn.focus();}
+    });
+    // Back/forward restores the page as it was left: never bring back an open sheet (it locks scrolling).
+    window.addEventListener('pageshow',function(){moreSheet.classList.remove('open');moreBtn.setAttribute('aria-expanded','false');});
   }
+  // Preferred language saves as soon as it is picked; the button is only the no-JavaScript fallback.
+  document.querySelectorAll('.lang-form').forEach(function(f){
+    var select=f.querySelector('select'),save=f.querySelector('button[type="submit"]');
+    if(!select||!save||!f.requestSubmit) return;
+    save.hidden=true;
+    select.addEventListener('change',function(){f.requestSubmit(save);});
+  });
+  // Enter on a closed drop-down would send the whole form. Only a button saves.
+  document.addEventListener('keydown',function(e){
+    var t=e.target;
+    if(e.key==='Enter'&&t.tagName==='SELECT'&&t.form&&t.form.method==='post') e.preventDefault();
+  });
+  // Stage drop-downs follow the Pipeline drop-down: only that pipeline's group is kept in the list.
+  // Forms editor has its own Pipeline box; on Add / Edit Lead it is created here (more than one pipeline only).
+  document.querySelectorAll('form select[name="stage"]').forEach(function(stage){
+    var form=stage.form,action=form.querySelector('input[name="action"]');
+    var pipe=form.querySelector('select[name="pipeline_id"]'),lead=!!action&&action.value==='mycrms_save_lead';
+    var groups=Array.prototype.slice.call(stage.querySelectorAll('optgroup[data-pipeline]'));
+    if(!(pipe||lead)||!groups.length||(lead&&groups.length<2)) return;
+    var byId={},fallback=groups[0].getAttribute('data-pipeline');
+    groups.forEach(function(g){byId[g.getAttribute('data-pipeline')]=g;if(g.hasAttribute('data-default'))fallback=g.getAttribute('data-pipeline');});
+    function owner(){var o=stage.options[stage.selectedIndex],g=o&&o.parentNode;return g&&g.tagName==='OPTGROUP'?g.getAttribute('data-pipeline'):'';}
+    var made=!pipe;
+    if(made){
+      var label=document.createElement('label');label.textContent='Pipeline';
+      pipe=document.createElement('select');
+      groups.forEach(function(g){pipe.add(new Option(g.label,g.getAttribute('data-pipeline')));});
+      pipe.value=owner()||fallback;
+      label.appendChild(pipe);
+      var at=stage.closest('label');at.parentNode.insertBefore(label,at);
+    }
+    // A caller sees each stage label only once, so "All" never applies: a made box always names a pipeline.
+    function show(reset){
+      var want=pipe.value||fallback,keep=owner()===''&&!made?'':stage.value;
+      groups.forEach(function(g){if(g.parentNode===stage)stage.removeChild(g);});
+      var group=byId[want];
+      if(group) stage.insertBefore(group,stage.querySelector('option[value="__add__"]'));
+      stage.value=keep;
+      if(reset&&(stage.selectedIndex<0||owner()!==want&&(made||keep!==''))){
+        stage.value=made&&group&&group.firstElementChild?group.firstElementChild.value:'';
+      }
+      if(stage.dataset.last!==undefined) stage.dataset.last=stage.value;
+    }
+    pipe.addEventListener('change',function(){show(true);stage.dispatchEvent(new Event('change',{bubbles:true}));});
+    show(false);
+  });
   var themeBtn=document.getElementById('theme-toggle');
   if(themeBtn){
     themeBtn.addEventListener('click',function(){
@@ -121,7 +207,19 @@
       body.append('_wpnonce',themeBtn.getAttribute('data-nonce'));body.append('theme',next);
       fetch(themeBtn.getAttribute('data-ajax'),{method:'POST',credentials:'same-origin',
         headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()})
-        .then(function(){toast(next==='dark'?'Dark mode on.':'Light mode on.');});
+        .then(function(r){return r.json();})
+        .then(function(res){
+          if(!res||!res.success) throw new Error('not saved');
+          // Replace the earlier theme message instead of stacking a second one.
+          document.querySelectorAll('.client-toast[data-theme-toast]').forEach(function(t){t.remove();});
+          toast(next==='dark'?'Dark mode on.':'Light mode on.');
+          var region=document.getElementById('client-toasts');
+          if(region&&region.lastElementChild)region.lastElementChild.setAttribute('data-theme-toast','');
+        })
+        .catch(function(){
+          document.documentElement.setAttribute('data-theme',next==='dark'?'light':'dark');
+          toast('Theme not saved. Refresh the page and try again.','error');
+        });
     });
   }
   document.querySelectorAll('table.table').forEach(function(table){
@@ -136,11 +234,15 @@
   });
   var teamSearch=document.getElementById('team-search');
   if(teamSearch){
+    var teamWait=0;
     teamSearch.addEventListener('input',function(){
-      var q=teamSearch.value.toLowerCase();
-      document.querySelectorAll('.user-row').forEach(function(row){
-        row.style.display=row.textContent.toLowerCase().indexOf(q)>-1?'':'none';
-      });
+      clearTimeout(teamWait);
+      teamWait=setTimeout(function(){
+        var q=teamSearch.value.toLowerCase();
+        document.querySelectorAll('.user-row').forEach(function(row){
+          row.style.display=row.textContent.toLowerCase().indexOf(q)>-1?'':'none';
+        });
+      },250);
     });
   }
 
@@ -151,9 +253,12 @@
     if(el) el.textContent=n+' selected';
     var bar=document.querySelector('.bulk-bar');
     if(bar) bar.classList.toggle('has-selection', n>0);
-    var bulkBtn=document.getElementById('bulk-assign-button');if(bulkBtn)bulkBtn.disabled=n===0;
+    var bulkBtn=document.getElementById('bulk-assign-button'),to=document.querySelector('.bulk-bar select[name="assign_to"]');
+    if(bulkBtn)bulkBtn.disabled=n===0||!(to&&to.value);
   }
   if(all){
+    var assignTo=document.querySelector('.bulk-bar select[name="assign_to"]');
+    if(assignTo)assignTo.addEventListener('change',updateCount);
     all.addEventListener('change',function(){
       document.querySelectorAll('.lead-check').forEach(function(c){c.checked=all.checked;});
       updateCount();
@@ -174,14 +279,48 @@
   var dragged=null;
   var pending=null;
 
-  function updateCounts(){
-    board.querySelectorAll('.kanban-col').forEach(function(col){
-      var count=col.querySelectorAll('.kanban-card').length;
-      var badge=col.querySelector('h3 span');
-      if(badge) badge.textContent=count;
+  // Columns show at most 50 cards, so the badge (full total) moves by one instead of being recounted.
+  function updateCounts(from,to){
+    [[from,-1],[to,1]].forEach(function(p){
+      var badge=p[0]&&p[0].querySelector('h3 span');
+      if(badge) badge.textContent=Math.max(0,(parseInt(badge.textContent,10)||0)+p[1]);
+      var empty=p[0]&&p[0].querySelector('.kanban-empty');
+      if(empty) empty.hidden=!!p[0].querySelector('.kanban-card');
     });
   }
+  // A moved card must show the new "Move to" choices, "Next:" date and overdue style.
+  function refreshCard(card,data){
+    card.classList.toggle('overdue',!!data.overdue);
+    var next=card.querySelector('.kanban-next');
+    if(!next){next=document.createElement('small');card.insertBefore(next,card.querySelector('.kanban-meta'));}
+    next.className='kanban-next'+(!data.next?' muted':data.overdue?' danger':'');
+    next.textContent=data.next?'Next: '+data.next:'No next step';
+    var temp=card.querySelector('.temp');
+    if(temp) temp.remove();
+    var name=card.querySelector('a');
+    if(name&&data.temp) name.insertAdjacentHTML('afterend',' '+data.temp);
+    var select=card.querySelector('.stage-move');
+    if(!select) return;
+    select.length=1;
+    data.moves.forEach(function(m){select.add(new Option(m[1],m[0]));});
+    select.value='';
+  }
+  // One move per card at a time: a second one would be sent against the old stage.
+  function lockCard(card,on){
+    if(!card) return;
+    if(on) card.dataset.busy='1'; else delete card.dataset.busy;
+    card.setAttribute('aria-busy',on?'true':'false');
+    card.draggable=!on;
+    card.querySelectorAll('.stage-move,.move-open').forEach(function(el){el.disabled=on;});
+  }
+  function isBusy(card){
+    if(!card||!card.dataset.busy) return false;
+    toast('Still saving the last move.','error');
+    return true;
+  }
   function sendStage(leadId,stage,card,targetCol,extra){
+    if(isBusy(card)) return;
+    lockCard(card,true);
     var body=new URLSearchParams();
     body.append('action','mycrms_stage_change');
     body.append('_wpnonce',board.getAttribute('data-nonce'));
@@ -195,14 +334,15 @@
         if(res.success){
           var previousCol=card?card.closest('.kanban-col'):null;
           if(card&&targetCol) targetCol.querySelector('.kanban-drop').appendChild(card);
-          updateCounts();
+          if(previousCol&&targetCol&&previousCol!==targetCol) updateCounts(previousCol,targetCol);
+          if(card&&res.data&&res.data.card) refreshCard(card,res.data.card);
           if(res.data&&res.data.previous_stage&&card&&previousCol){
             var region=document.getElementById('client-toasts');
             if(region){
               var undo=document.createElement('div');undo.className='client-toast';
               undo.innerHTML='Stage updated. <button type="button" class="btn btn-small btn-ghost">Undo</button>';
               undo.querySelector('button').addEventListener('click',function(){
-                undo.remove();sendStage(leadId,res.data.previous_stage,card,previousCol,{});
+                undo.remove();sendStage(leadId,res.data.previous_stage,card,previousCol,{undo:1});
               });
               region.appendChild(undo);setTimeout(function(){undo.remove();},8000);
             }
@@ -211,10 +351,16 @@
           toast((res.data&&res.data.message)||'Stage change failed.','error');
         }
       })
-      .catch(function(){toast('Network error. Refresh the page and try again.','error');});
+      .catch(function(){toast('Network error. Refresh the page and try again.','error');})
+      .then(function(){lockCard(card,false);});
   }
-  function requestStage(leadId,stage,card,targetCol){
-    if(['rejected','follow_up','site_visit_scheduled','booked'].indexOf(stage)===-1){
+  // ask: the move came from a drop-down, so nothing changes until "Update Stage" is pressed. A drag is its own confirmation.
+  function requestStage(leadId,stage,card,targetCol,ask){
+    if(isBusy(card)) return;
+    var col=targetCol||board.querySelector('.kanban-col[data-stage="'+stage+'"]');
+    var needs=((col&&col.getAttribute('data-needs'))||'').split(' ').filter(Boolean);
+    if(!needs.length&&(!ask||!dialog||typeof dialog.showModal!=='function')){
+      if(ask) { toast('Open the lead to change its stage.','error'); return; }
       sendStage(leadId,stage,card,targetCol,{});
       return;
     }
@@ -222,13 +368,18 @@
       toast('Open the lead to complete this stage change.','error');
       return;
     }
-    pending={leadId:leadId,stage:stage,card:card,targetCol:targetCol};
+    pending={leadId:leadId,stage:stage,card:card,targetCol:targetCol,needs:needs};
+    var need=function(n){return needs.indexOf(n)!==-1;};
+    var dated=need('followup')||need('visit');
     document.getElementById('stage-dialog-title').textContent=
-      stage==='rejected'?'Reject Lead':stage==='booked'?'Mark Booked':'Schedule Date';
-    document.getElementById('stage-reason-wrap').style.display=stage==='rejected'?'flex':'none';
+      need('reason')?'Reject Lead':need('deal')?'Mark Booked':dated?'Schedule Date':
+      'Move to '+((col&&col.querySelector('h3').firstChild.textContent.trim())||'this stage')+'?';
+    document.getElementById('stage-reason-wrap').style.display=need('reason')?'flex':'none';
     document.getElementById('stage-date-wrap').style.display=
-      (stage==='follow_up'||stage==='site_visit_scheduled')?'flex':'none';
-    document.getElementById('stage-deal-wrap').style.display=stage==='booked'?'flex':'none';
+      dated?'flex':'none';
+    // Required only while shown, so the browser keeps the dialog open until a date is picked.
+    document.getElementById('stage-date').required=dated;
+    document.getElementById('stage-deal-wrap').style.display=need('deal')?'flex':'none';
     dialog.returnValue='';
     ['stage-date','stage-deal'].forEach(function(id){var el=document.getElementById(id);if(el)el.value='';});
     var rs=document.getElementById('stage-reason');if(rs)rs.selectedIndex=0;
@@ -238,11 +389,12 @@
     dialog.addEventListener('close',function(){
       if(dialog.returnValue!=='confirm'||!pending) { pending=null; return; }
       var extra={};
-      if(pending.stage==='rejected') extra.rejection_reason=document.getElementById('stage-reason').value;
-      if(pending.stage==='follow_up') extra.next_followup_at=document.getElementById('stage-date').value.replace('T',' ');
-      if(pending.stage==='site_visit_scheduled') extra.site_visit_at=document.getElementById('stage-date').value.replace('T',' ');
-      if(pending.stage==='booked') extra.deal_value=document.getElementById('stage-deal').value;
-      if((pending.stage==='follow_up'||pending.stage==='site_visit_scheduled')&&!document.getElementById('stage-date').value){
+      var need=function(n){return pending.needs.indexOf(n)!==-1;};
+      if(need('reason')) extra.rejection_reason=document.getElementById('stage-reason').value;
+      if(need('followup')) extra.next_followup_at=document.getElementById('stage-date').value.replace('T',' ');
+      if(need('visit')) extra.site_visit_at=document.getElementById('stage-date').value.replace('T',' ');
+      if(need('deal')) extra.deal_value=document.getElementById('stage-deal').value;
+      if((need('followup')||need('visit'))&&!document.getElementById('stage-date').value){
         toast('Select a date and time.','error'); pending=null; return;
       }
       sendStage(pending.leadId,pending.stage,pending.card,pending.targetCol,extra);
@@ -259,7 +411,7 @@
       if(!select.value) return;
       var card=select.closest('.kanban-card');
       var col=board.querySelector('.kanban-col[data-stage="'+select.value+'"]');
-      requestStage(select.getAttribute('data-lead'),select.value,card,col);
+      requestStage(select.getAttribute('data-lead'),select.value,card,col,true);
       select.value='';
     });
   });
@@ -363,6 +515,9 @@
     document.addEventListener('click',function(e){
       if(!menu.contains(e.target)){dropdown.hidden=true;button.setAttribute('aria-expanded','false');}
     });
+    menu.addEventListener('keydown',function(e){
+      if(e.key==='Escape'&&!dropdown.hidden){dropdown.hidden=true;button.setAttribute('aria-expanded','false');button.focus();}
+    });
   });
 })();
 
@@ -378,6 +533,15 @@
   }
   show('general');
   buttons.forEach(function(btn){btn.addEventListener('click',function(){show(btn.getAttribute('data-tab-button'));});});
+  /* An invalid field on a hidden tab would block Save with no message: open its tab. */
+  var opened=false;
+  document.addEventListener('invalid',function(e){
+    var panel=e.target.closest&&e.target.closest('[data-setting-tab]');
+    if(!panel||opened)return;
+    opened=true;setTimeout(function(){opened=false;},0);
+    var name=panel.getAttribute('data-setting-tab');show(name);
+    buttons.forEach(function(b){b.classList.toggle('active',b.getAttribute('data-tab-button')===name);});
+  },true);
 })();
 
 document.addEventListener('submit',function(e){
@@ -413,13 +577,29 @@ document.addEventListener('submit',function(e){
 var cv=document.getElementById('flow-canvas'),ta=document.getElementById('graph-json');
 if(!cv||!ta)return;
 var REG={},STG={};try{REG=JSON.parse(cv.getAttribute('data-registry')||'{}');STG=JSON.parse(cv.getAttribute('data-stages')||'{}');}catch(e){}
-var W=200,H=74,NS='http://www.w3.org/2000/svg',g,sel=null;
+var GRP=[];try{GRP=JSON.parse(cv.getAttribute('data-stage-groups')||'[]');}catch(e){}
+// Every stage field in the editor: grouped by pipeline when there is more than one.
+function addStages(select,value){
+ var add=function(box,k,label){var o=el('option','',label);o.value=k;if(String(value)===k)o.selected=true;box.appendChild(o);};
+ if(GRP.length<2){for(var s in STG)add(select,s,STG[s]);return;}
+ GRP.forEach(function(p){var og=el('optgroup');og.label=p.label;for(var k in p.stages)add(og,k,p.stages[k]);select.appendChild(og);});
+}
+var W=220,H=98,NS='http://www.w3.org/2000/svg',g,sel=null,bad=false,FLD={},SRC={};
+try{FLD=JSON.parse(cv.getAttribute('data-fields')||'{}');SRC=JSON.parse(cv.getAttribute('data-sources')||'{}');}catch(e){}
 var ICON={triggers:'⚡',conditions:'⑂',waits:'⏱',actions:'▶',end:'■'};
 var EDGES=['next','yes','no','timeout_next'];
 function kindOf(t){for(var k in REG){if(REG[k].indexOf(t)>-1)return k;}return 'actions';}
-function pretty(t){return String(t||'').replace(/_/g,' ');}
-function parse(strict){try{var x=JSON.parse(ta.value);if(!x||typeof x!=='object')throw 0;if(!Array.isArray(x.nodes))x.nodes=[];if(!x.trigger)x.trigger={type:'lead_created'};x.version=1;x.nodes.forEach(function(n){if(n&&Array.isArray(n.cases))n.cases=Object.assign({},n.cases);if(n&&Array.isArray(n.config))n.config=Object.assign({},n.config);});return x;}catch(e){if(strict)return null;return {version:1,trigger:{type:'lead_created'},nodes:[]};}}
-function save(){ta.value=JSON.stringify(g,null,2);}
+function pretty(t){var s=String(t||'').replace('followup','follow-up').replace('whatsapp','WhatsApp').replace(/_/g,' ');return s.charAt(0).toUpperCase()+s.slice(1);}
+function parse(strict){try{var x=JSON.parse(ta.value);if(!x||typeof x!=='object')throw 0;if(!Array.isArray(x.nodes))x.nodes=[];if(!x.trigger)x.trigger={type:'lead_created'};x.version=1;x.nodes.forEach(function(n){if(n&&Array.isArray(n.cases))n.cases=Object.assign({},n.cases);if(n&&Array.isArray(n.config))n.config=Object.assign({},n.config);});return x;}catch(e){if(strict)return null;bad=true;return {version:1,trigger:{type:'lead_created'},nodes:[]};}}
+function save(){ta.value=JSON.stringify(g,null,2);bad=false;ta.classList.remove('invalid');}
+/* Changing a step's type must not leave connections or settings the new type cannot use. */
+function retype(n,type){
+ var old=n.type,follow=old==='if_else'?(n.yes||n.no||''):(n.next||''),fin=type==='end'||type==='goal';
+ (SCHEMA[old]||[]).forEach(function(d){if(!(SCHEMA[type]||[]).some(function(x){return x[0]===d[0];}))delete n.config[d[0]];});
+ delete n.yes;delete n.no;delete n.cases;delete n.timeout_next;n.next='';n.type=type;
+ if(type==='if_else'){n.yes=follow;n.no='';}else if(!fin)n.next=follow;
+ if(type==='switch')n.cases={};
+}
 function byId(id){for(var i=0;i<g.nodes.length;i++)if(g.nodes[i].id===id)return g.nodes[i];return null;}
 function outs(n){var o=[];EDGES.forEach(function(k){if(n[k])o.push([k,n[k]]);});
  if(n.cases&&typeof n.cases==='object')Object.keys(n.cases).forEach(function(c){if(n.cases[c])o.push(['case:'+c,n.cases[c]]);});return o;}
@@ -437,7 +617,7 @@ function layout(force){
 function svgEl(t,a){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);return e;}
 function el(t,c,txt){var e=document.createElement(t);if(c)e.className=c;if(txt!==undefined)e.textContent=txt;return e;}
 var stage,svg,panel,sizer,wrap,Z=1,pop=null,lastMax=[700,420];
-var TI={wait_delay:'⏱',wait_until:'📅',wait_event:'⏳',if_else:'⑂',switch:'🔀',assign:'👤',change_stage:'🔁',add_tag:'🏷',remove_tag:'🏷',create_followup:'✅',send_email:'✉️',send_whatsapp_template:'💬',notify:'🔔',add_note:'📝',enroll_workflow:'➕',remove_workflow:'➖',webhook:'🌐',end:'■',goal:'🏁'};
+var TI={update_field:'✏️',wait_delay:'⏱',wait_until:'📅',wait_event:'⏳',if_else:'⑂',switch:'🔀',assign:'👤',change_stage:'🔁',add_tag:'🏷',remove_tag:'🏷',create_followup:'✅',send_email:'✉️',send_whatsapp_template:'💬',notify:'🔔',add_note:'📝',enroll_workflow:'➕',remove_workflow:'➖',webhook:'🌐',end:'■',goal:'🏁'};
 function icoOf(t){return TI[t]||ICON[kindOf(t)]||'▶';}
 function rm(e){e.remove();}
 function outlets(n){var o=[];
@@ -483,7 +663,9 @@ function openPicker(anchor,onPick){
  var wr=wrap.getBoundingClientRect(),ar=anchor.getBoundingClientRect();
  var left=Math.max(8,Math.min(ar.left-wr.left+ar.width/2-150,wr.width-308)),top=ar.top-wr.top+ar.height+8;
  if(top+330>wr.height)top=Math.max(8,ar.top-wr.top-338);
- pop.style.left=left+'px';pop.style.top=top+'px';setTimeout(function(){q.focus();},0);
+ pop.style.left=left+'px';pop.style.top=top+'px';
+ /* On phones the picker is a bottom sheet; opening the keyboard would cover it. */
+ if(!window.matchMedia('(max-width:768px)').matches)setTimeout(function(){q.focus();},0);
  setTimeout(function(){document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',escKey,true);},0);
 }
 function build(){
@@ -499,7 +681,7 @@ function render(){
  var first=g.nodes[0],tx=first?first.x:260,tn=el('div','flow-node flow-trigger k-triggers'+(sel==='__t'?' is-sel':''));
  tn.style.left=tx+'px';tn.style.top='24px';tn.innerHTML='<span class="fn-ico">⚡</span><div><strong></strong><small>Trigger</small></div>';
  tn.querySelector('strong').textContent=pretty(g.trigger.type);
- tn.addEventListener('click',function(){sel='__t';render();});stage.appendChild(tn);
+ tn.addEventListener('click',function(){sel='__t';render();});keyable(tn,'__t');stage.appendChild(tn);
  g.nodes.forEach(function(n,i){
   var k=kindOf(n.type),d=el('div','flow-node k-'+k+(sel===n.id?' is-sel':'')+(seen[n.id]?'':' is-orphan'));
   d.style.left=n.x+'px';d.style.top=n.y+'px';d.dataset.id=n.id;
@@ -510,12 +692,16 @@ function render(){
   Array.prototype.forEach.call(d.querySelectorAll('.fn-tools button'),function(b){
    b.addEventListener('pointerdown',function(e){e.stopPropagation();});
    b.addEventListener('click',function(e){e.stopPropagation();if(b.getAttribute('data-a')==='del')removeNode(n);else dupNode(n);});});
+  /* Phones: a finger pans the canvas, so a step is opened by tapping it, not dragged. */
+  d.addEventListener('click',function(){if(window.matchMedia('(max-width:768px)').matches){sel=n.id;render();}});
   d.addEventListener('pointerdown',function(e){
+   if(window.matchMedia('(max-width:768px)').matches)return;
    if(e.button)return;var sx=e.clientX-n.x*Z,sy=e.clientY-n.y*Z,moved=false;d.setPointerCapture(e.pointerId);
    function mv(ev){var nx=Math.max(0,Math.round((ev.clientX-sx)/Z)),ny=Math.max(60,Math.round((ev.clientY-sy)/Z));
     if(Math.abs(nx-n.x)+Math.abs(ny-n.y)>3)moved=true;n.x=nx;n.y=ny;d.style.left=nx+'px';d.style.top=ny+'px';lines();}
    function up(){d.removeEventListener('pointermove',mv);d.removeEventListener('pointerup',up);save();if(!moved){sel=n.id;}render();}
    d.addEventListener('pointermove',mv);d.addEventListener('pointerup',up);});
+  keyable(d,n.id);
   stage.appendChild(d);
  });
  lastMax=[maxX,maxY];
@@ -523,7 +709,19 @@ function render(){
  stage.style.transform='scale('+Z+')';sizer.style.width=Math.round(maxX*Z)+'px';sizer.style.height=Math.round(maxY*Z)+'px';
  lines();inspector();status();zoomLabel();
 }
+/* Keyboard: Enter or Space opens a step's settings, like a click. Focus returns to the redrawn card. */
+function keyable(node,id){
+ node.tabIndex=0;node.setAttribute('role','button');
+ node.addEventListener('keydown',function(e){
+  if(e.target!==node||(e.key!=='Enter'&&e.key!==' '))return;
+  e.preventDefault();
+  node.click(); // the phone settings sheet opens from this click
+  if(sel!==id){sel=id;render();}
+  var again=stage.querySelector(id==='__t'?'.flow-trigger':'[data-id="'+id+'"]');if(again)again.focus();
+ });
+}
 function nodeHint(n){var c=n.config||{};
+ if(window.mycrmFlow)return window.mycrmFlow.summary(n,STG);
  if(n.type==='change_stage'&&c.stage)return '→ '+(STG[c.stage]||c.stage);
  if(n.type==='wait_delay')return [c.days&&c.days+'d',c.hours&&c.hours+'h',c.minutes&&c.minutes+'m'].filter(Boolean).join(' ')||'set delay';
  if(n.type==='if_else'&&c.field)return c.field+' '+(c.operator||'');
@@ -533,10 +731,10 @@ function nodeHint(n){var c=n.config||{};
 function lines(){
  Array.prototype.slice.call(svg.querySelectorAll('.flow-edge,.flow-label,.flow-stub')).forEach(rm);
  Array.prototype.slice.call(stage.querySelectorAll('.flow-plus')).forEach(rm);
- function edge(x1,y1,x2,y2,label,color){
+ function edge(x1,y1,x2,y2,label,color,at){
   var dy=Math.max(40,Math.abs(y2-y1)/2),p=svgEl('path',{class:'flow-edge',d:'M'+x1+' '+y1+' C '+x1+' '+(y1+dy)+', '+x2+' '+(y2-dy)+', '+x2+' '+y2,fill:'none',stroke:color||'#6d5df6','stroke-width':2,'marker-end':'url(#flow-arrow)'});
   svg.appendChild(p);
-  if(label){var t=svgEl('text',{class:'flow-label',x:x1+(x2-x1)*0.82,y:y1+(y2-y1)*0.82-8,'text-anchor':'middle'});t.textContent=label;svg.appendChild(t);}
+  if(label){var t=svgEl('text',{class:'flow-label',x:at[0],y:at[1]-22,'text-anchor':'middle'});t.textContent=label;svg.appendChild(t);} // sits above that edge's + button
  }
  function stub(x,y,label,color){svg.appendChild(svgEl('path',{class:'flow-stub',d:'M'+x+' '+y+' L'+x+' '+(y+30),fill:'none',stroke:color,'stroke-width':2,'stroke-dasharray':'4 4'}));
   if(label){var t=svgEl('text',{class:'flow-label',x:x,y:y+16,'text-anchor':'middle'});t.textContent=label;svg.appendChild(t);}}
@@ -548,7 +746,7 @@ function lines(){
  g.nodes.forEach(function(n){var os=outlets(n);
   os.forEach(function(o,i){
    var sx=n.x+W/2+(os.length>1?(i-(os.length-1)/2)*60:0),sy=n.y+H-14,tid=getOut(n,o.k),t=tid&&byId(tid);
-   if(t){edge(sx,sy,t.x+W/2,t.y,o.lab,o.col);var bp=bez(sx,sy,t.x+W/2,t.y,os.length>1?0.36+0.12*(i%3):0.5);plus(bp[0],bp[1],'Insert a step here',function(type){insertOnEdge(n,o.k,type);});}
+   if(t){var bp=bez(sx,sy,t.x+W/2,t.y,os.length>1?0.36+0.12*(i%3):0.5);edge(sx,sy,t.x+W/2,t.y,o.lab,o.col,bp);plus(bp[0],bp[1],'Insert a step here',function(type){insertOnEdge(n,o.k,type);});}
    else{stub(sx,sy,o.lab,o.col);plus(sx,sy+44,'Add a step'+(o.lab?' ('+o.lab+')':''),function(type){appendAt(n,o.k,type);});}
   });});
 }
@@ -572,21 +770,23 @@ function nodeSelect(cur,onc,allowBlank){var s=el('select');var o=el('option','',
 var REASONS={price_high:'Price high',no_budget:'No budget',not_interested:'Not interested',no_requirement:'No requirement',timing:'Timing',competitor:'Competitor',already_purchased:'Already purchased',no_response:'No response',location:'Location',not_fit:'Not fit',loan_issue:'Loan issue',other:'Other'};
 var FIELDS={stage:'Stage',source:'Source',city:'City',budget:'Budget',rejection_reason:'Rejection reason',disposition:'Last call disposition',days_in_stage:'Days in stage',call_count:'Call count',opt_in:'WhatsApp opt-in (1/0)',tag:'Tag'};
 var OPS={equals:'equals',not_equals:'does not equal','in':'is one of',not_in:'is not one of',gt:'greater than',gte:'at least',lt:'less than',lte:'at most',contains:'contains'};
-var TOK=['{name}','{phone}','{property}','{business_number}','{site_visit_at}','{followup_at}'];
-var DESC={wait_delay:'Pause for minutes / hours / days',wait_until:'Pause until a lead date',wait_event:'Pause until an event happens',if_else:'Branch Yes / No on a lead field',switch:'Branch by the value of a field',assign:'Round-robin or least-loaded owner',change_stage:'Move lead to a stage',add_tag:'Add a tag',remove_tag:'Remove a tag',create_followup:'Create a follow-up task',send_email:'Email the lead (quiet hours + opt-out)',send_whatsapp_template:'WhatsApp template or click-to-chat task',notify:'Internal notification',add_note:'Write a timeline note',enroll_workflow:'Start another workflow',remove_workflow:'Exit another workflow',webhook:'POST to an allow-listed URL',goal:'Goal reached',end:'End of the workflow'};
+var TOK=(window.MYCRM_PV&&window.MYCRM_PV.tokens)||['{name}'];
+var YESNO={'1':'Yes'};
+var DESC={update_field:'Change a field on the lead',wait_delay:'Pause for minutes / hours / days',wait_until:'Pause until a lead date',wait_event:'Pause until an event happens',if_else:'Branch Yes / No on a lead field',switch:'Branch by the value of a field',assign:'Round-robin or least-loaded owner',change_stage:'Move lead to a stage',add_tag:'Add a tag',remove_tag:'Remove a tag',create_followup:'Create a follow-up task',send_email:'Email the lead (quiet hours + opt-out)',send_whatsapp_template:'WhatsApp template or click-to-chat task',notify:'Internal notification',add_note:'Write a timeline note',enroll_workflow:'Start another workflow',remove_workflow:'Exit another workflow',webhook:'POST to an allow-listed URL',goal:'Goal reached',end:'End of the workflow'};
 var CATS={utility:'Utility (service message)',marketing:'Marketing (7-day cap)'};
 var SCHEMA={
- wait_delay:[['minutes','Minutes','number'],['hours','Hours','number'],['days','Days','number']],
- wait_until:[['field','Lead date','select',{site_visit_at:'Site visit date',next_followup_at:'Next follow-up date'}],['offset_hours','Offset hours (negative = before)','number']],
+ wait_delay:[['minutes','Minutes','number'],['hours','Hours','number'],['days','Days','number'],['business_hours','Quiet hours: resume 9am-8pm only','select',YESNO]],
+ update_field:[['field','Lead field','select',null],['value','New value','text']],
+ wait_until:[['field','Lead date','select',{site_visit_at:'Site visit date',next_followup_at:'Next follow-up date'}],['offset_hours','Offset hours (negative = before)','number'],['business_hours','Quiet hours: resume 9am-8pm only','select',YESNO]],
  wait_event:[['event','Wait for event','select',{lead_assigned:'Lead assigned',stage_changed:'Stage changed',call_logged:'Call logged',site_visit_done:'Site visit done',site_visit_scheduled:'Site visit scheduled'}],['timeout_hours','Timeout (hours)','number']],
  if_else:[['field','Check field','select',FIELDS],['operator','Operator','select',OPS],['value','Value (comma-separated for “is one of”)','auto']],
  'switch':[['field','Switch on field','select',FIELDS]],
  assign:[['mode','Assignment mode','select',{round_robin:'Round-robin',least_loaded:'Least loaded'}],['team_id','Team ID (optional pool)','number'],['user_id','Fixed user ID (optional)','number']],
  change_stage:[['stage','Move to stage','stage'],['rejection_reason','Rejection reason (if Rejected)','select',REASONS],['followup_days','Follow-up in days (if Follow-Up)','number']],
  add_tag:[['tag','Tag','text']],remove_tag:[['tag','Tag','text']],
- create_followup:[['title','Task title','text','tok'],['days','Due in days','number']],
- send_email:[['subject','Subject','text','tok'],['body','Body','textarea','tok'],['category','Message type','select',CATS]],
- send_whatsapp_template:[['category','Message type','select',CATS]],
+ create_followup:[['title','Task title','text','tok'],['days','Due in days','number'],['allow_closed','Also for booked / rejected leads','select',YESNO]],
+ send_email:[['subject','Subject','text','tok'],['body','Body','textarea','tok'],['category','Message type','select',CATS],['allow_closed','Also for booked / rejected leads','select',YESNO]],
+ send_whatsapp_template:[['wa_template','Queue message (Free mode)','select',{welcome:'Welcome',follow_up:'Follow-up',site_visit:'Site Visit'}],['category','Message type','select',CATS],['allow_closed','Also for booked / rejected leads','select',YESNO]],
  notify:[['target','Notify','select',{assignee:'Lead owner',managers:'Owner + Managers'}],['title','Title','text','tok'],['body','Message','textarea','tok']],
  add_note:[['body','Note','textarea','tok']],
  enroll_workflow:[['workflow_id','Workflow ID','number']],remove_workflow:[['workflow_id','Workflow ID','number']],
@@ -597,8 +797,10 @@ function tokBar(input){var b=el('div','token-bar');TOK.forEach(function(t){var c
   input.value=input.value.slice(0,a)+t+input.value.slice(z);input.focus();input.selectionStart=input.selectionEnd=a+t.length;input.dispatchEvent(new Event('change',{bubbles:true}));});b.appendChild(c);});return b;}
 function typedInput(n,def){
  var key=def[0],kind=def[2],opts=def[3],v=n.config[key],i;
- if(kind==='select'||kind==='stage'){var map=kind==='stage'?STG:opts;i=el('select');var b=el('option','','—');b.value='';i.appendChild(b);
-  for(var k in map){var o=el('option','',map[k]);o.value=k;if(String(v)===k)o.selected=true;i.appendChild(o);}}
+ if(n.type==='update_field'){if(key==='field')opts=FLD;else if(n.config.field==='source'){kind='select';opts=SRC;}}
+ if(kind==='select'||kind==='stage'){i=el('select');var b=el('option','','—');b.value='';i.appendChild(b);
+  if(kind==='stage')addStages(i,v);
+  else for(var k in opts){var o=el('option','',opts[k]);o.value=k;if(String(v)===k)o.selected=true;i.appendChild(o);}}
  else if(kind==='textarea'){i=el('textarea');i.rows=3;i.value=v==null?'':v;}
  else if(kind==='auto'){i=el('input');i.value=Array.isArray(v)?v.join(', '):(v==null?'':v);}
  else{i=el('input');if(kind==='number'){i.type='number';i.min=key==='offset_hours'?-720:0;}i.value=v==null?'':v;}
@@ -606,14 +808,20 @@ function typedInput(n,def){
   if(kind==='number'){if(x==='')delete n.config[key];else n.config[key]=Number(x);}
   else if(kind==='auto'){var op=n.config.operator;if(op==='in'||op==='not_in')n.config[key]=x.split(',').map(function(t){return t.trim();}).filter(Boolean);else n.config[key]=isNaN(x)||x===''?x:Number(x);}
   else{if(x==='')delete n.config[key];else n.config[key]=x;}
-  save();if(key==='operator'||key==='field'){render();}});
+  if(n.type==='update_field'&&key==='field')delete n.config.value;
+  save();if(key==='operator'||key==='field'){render();return;}
+  /* Leave the inspector alone so focus survives tabbing between fields. */
+  var card=stage.querySelector('[data-id="'+n.id+'"] small');if(card)card.textContent=(g.nodes[0]===n?'Start · ':'')+nodeHint(n);status();});
  var wrap=el('div','fld');wrap.appendChild(i);if(def[3]==='tok'||opts==='tok'){wrap.appendChild(tokBar(i));}return wrap;
 }
 function status(){
  var box=document.getElementById('flow-status');if(!box){box=el('div','flow-status');box.id='flow-status';wrap.parentNode.insertBefore(box,wrap);}
- var seen=reach(),issues=[];
+ var seen=reach(),issues=[],owner=[],nameBox=document.querySelector('#workflow-form [name=name]');
+ if(bad)issues.push('The graph JSON is not valid. Fix it under Advanced graph JSON.');
+ if(nameBox&&!nameBox.value.trim())issues.push('Give the workflow a name.');
  if(!g.nodes.length)issues.push('Add at least one step.');
- g.nodes.forEach(function(n){var nm=pretty(n.type)+' ('+n.id+')';
+ g.nodes.forEach(function(n){var nm=pretty(n.type)+' ('+n.id+')',from=issues.length;n.config=n.config||{};
+  if(window.mycrmFlow)window.mycrmFlow.check(n).forEach(function(t){issues.push(nm+': '+t);});
   if(!seen[n.id])issues.push(nm+' is not connected to the start.');
   if(n.type==='if_else'&&(!n.yes||!n.no))issues.push(nm+' needs both Yes and No paths.');
   else if(n.type!=='end'&&n.type!=='goal'&&n.type!=='if_else'&&n.type!=='switch'&&!n.next)issues.push(nm+' has no next step (flow stops here). Add an End step.');
@@ -621,11 +829,22 @@ function status(){
   if(n.type==='change_stage'&&!(n.config&&n.config.stage))issues.push(nm+': choose a stage.');
   if(n.type==='change_stage'&&n.config&&n.config.stage==='rejected'&&!n.config.rejection_reason)issues.push(nm+': Rejected needs a reason.');
   if(n.type==='change_stage'&&n.config&&n.config.stage==='follow_up'&&!n.config.followup_days)issues.push(nm+': Follow-Up needs follow-up days.');
-  if(n.type==='wait_delay'&&!(+n.config.minutes||+n.config.hours||+n.config.days))issues.push(nm+': set a delay.');
+  if(n.type==='wait_delay'&&!(+n.config.minutes||+n.config.hours||+n.config.days||n.config.business_hours))issues.push(nm+': set a delay.');
+  for(var i=from;i<issues.length;i++)owner[i]=n.id;
  });
+ Array.prototype.forEach.call(stage.querySelectorAll('.flow-node[data-id]'),function(d){
+  var mine=issues.filter(function(t,i){return owner[i]===d.dataset.id;}),old=d.querySelector('.fn-err');if(old)old.remove();
+  d.classList.toggle('has-error',!!mine.length);d.title=mine.join('\n');
+  if(mine.length)d.querySelector('div').appendChild(el('span','fn-err','⚠ '+mine.length+' to fix'));});
+ var note=panel&&panel.querySelector('.wf-inline-error');if(note)note.remove();
+ var here=issues.filter(function(t,i){return sel&&owner[i]===sel;});
+ if(panel&&here.length)panel.insertBefore(el('div','wf-inline-error',here.join(' ')),panel.firstChild);
  box.className='flow-status '+(issues.length?'has-issues':'ok');
  box.innerHTML='';box.appendChild(el('strong','',g.nodes.length+' step'+(g.nodes.length===1?'':'s')+' · '+(issues.length?issues.length+' issue'+(issues.length===1?'':'s'):'ready to test')));
- if(issues.length){var ul=el('ul');issues.slice(0,6).forEach(function(t){ul.appendChild(el('li','',t));});box.appendChild(ul);}
+ if(issues.length){var ul=el('ul');issues.slice(0,6).forEach(function(t,i){var li=el('li','',owner[i]?'':t);
+  if(owner[i]){var go=el('button','',t);go.type='button';go.addEventListener('click',function(){sel=owner[i];render();});li.appendChild(go);}
+  ul.appendChild(li);});box.appendChild(ul);}
+ document.dispatchEvent(new CustomEvent('mycrm:flow',{detail:{issues:issues.length}}));
 }
 function buildPalette(){
  var sel2=document.getElementById('new-node-type');if(!sel2||sel2.getAttribute('data-built'))return;sel2.setAttribute('data-built','1');sel2.innerHTML='';
@@ -635,8 +854,8 @@ function buildPalette(){
 }
 function cfgInput(n,key){
  var v=n.config[key],isObj=v!==null&&typeof v==='object',i;
- if(key==='stage'||key==='to_stage'){i=el('select');var b=el('option','','—');b.value='';i.appendChild(b);for(var s in STG){var o=el('option','',STG[s]);o.value=s;if(v===s)o.selected=true;i.appendChild(o);}}
- else{i=el('input');i.value=isObj?JSON.stringify(v):(v===undefined?'':v);}
+ if(key==='stage'||key==='to_stage'){i=el('select');var b=el('option','','—');b.value='';i.appendChild(b);addStages(i,v);}
+ else{i=el(key==='message'?'textarea':'input');if(key==='message')i.rows=4;i.value=isObj?JSON.stringify(v):(v===undefined?'':v);} /* a one-line box would drop a funnel message's line breaks */
  i.addEventListener('change',function(){var x=i.value;
   if(isObj){try{n.config[key]=JSON.parse(x);}catch(e){window.mycrmToast&&window.mycrmToast('Invalid JSON for '+key,'error');return;}}
   else if(x!==''&&!isNaN(x)&&typeof v==='number')n.config[key]=Number(x);else n.config[key]=x;save();});
@@ -648,14 +867,20 @@ function inspector(){
  if(sel==='__t'){panel.appendChild(el('h3','','Trigger'));
   var ts=el('select');(REG.triggers||[]).forEach(function(t){var o=el('option','',pretty(t));o.value=t;if(t===g.trigger.type)o.selected=true;ts.appendChild(o);});
   ts.addEventListener('change',function(){g.trigger={type:ts.value};save();render();});panel.appendChild(field('When this happens',ts));
-  var gs=el('select');var o0=el('option','','— no goal —');o0.value='';gs.appendChild(o0);for(var s in STG){var o=el('option','',STG[s]);o.value=s;if(g.goal&&g.goal.stage===s)o.selected=true;gs.appendChild(o);}
-  gs.addEventListener('change',function(){if(gs.value)g.goal={stage:gs.value};else delete g.goal;save();});panel.appendChild(field('Goal stage (stops the workflow when reached)',gs));return;}
+  var gs=el('select');var o0=el('option','','— no goal —');o0.value='';gs.appendChild(o0);addStages(gs,g.goal&&g.goal.stage);
+  gs.addEventListener('change',function(){if(gs.value)g.goal={stage:gs.value};else delete g.goal;save();});panel.appendChild(field('Goal stage (stops the workflow when reached)',gs));
+  var re=el('select'),mode=(g.reentry&&g.reentry.mode)||'not_active';
+  [['not_active','Any time the lead is not already in it'],['once','Only once per lead'],['cooldown','Again after a cooldown']].forEach(function(m){var o=el('option','',m[1]);o.value=m[0];o.selected=m[0]===mode;re.appendChild(o);});
+  re.addEventListener('change',function(){if(re.value==='not_active')delete g.reentry;else{g.reentry={mode:re.value};if(re.value==='cooldown')g.reentry.days=7;}save();render();});
+  panel.appendChild(field('Re-enrollment (manual enroll always works)',re));
+  if(mode==='cooldown'){var cd=el('input');cd.type='number';cd.min=1;cd.value=g.reentry.days||7;cd.addEventListener('change',function(){g.reentry.days=Math.max(1,parseInt(cd.value,10)||1);cd.value=g.reentry.days;save();});panel.appendChild(field('Cooldown (days)',cd));}
+  return;}
  var n=sel&&byId(sel);
  if(!n){panel.appendChild(el('p','muted','Click a step to edit it. Drag steps to move them. Arrows show the flow; red dashed steps are not connected.'));return;}
  n.config=n.config&&typeof n.config==='object'&&!Array.isArray(n.config)?n.config:{};
  panel.appendChild(el('h3','',pretty(n.type)+' · '+n.id));
  var ty=el('select');Object.keys(REG).forEach(function(k){if(k==='triggers')return;var og=el('optgroup');og.label=k;REG[k].forEach(function(t){var o=el('option','',pretty(t));o.value=t;if(t===n.type)o.selected=true;og.appendChild(o);});ty.appendChild(og);});
- ty.addEventListener('change',function(){n.type=ty.value;save();render();});panel.appendChild(field('Step type',ty));
+ ty.addEventListener('change',function(){retype(n,ty.value);save();render();});panel.appendChild(field('Step type',ty));
  var grid=el('div','form-grid');
  var sch=SCHEMA[n.type]||[],known={};
  sch.forEach(function(d){known[d[0]]=1;grid.appendChild(field(d[1],typedInput(n,d)));});
@@ -694,22 +919,10 @@ function addNode(after){
 var add=document.getElementById('add-node');
 if(add)add.addEventListener('click',function(){addNode(sel&&sel!=='__t'?byId(sel):null);});
 var ar=document.getElementById('arrange-nodes');if(ar)ar.addEventListener('click',function(){layout(true);save();render();});
-ta.addEventListener('change',function(){var x=parse(true);if(!x){ta.classList.add('invalid');window.mycrmToast&&window.mycrmToast('That JSON is not valid, so it was not applied. Your workflow is unchanged.','error');return;}ta.classList.remove('invalid');g=x;render();});
-var form=document.getElementById('workflow-form');if(form)form.addEventListener('submit',function(){save();});
-initWrap();buildPalette();g=parse();if(g.nodes.length&&!sel)sel='__t';render();
+ta.addEventListener('change',function(){var x=parse(true);if(!x){bad=true;ta.classList.add('invalid');window.mycrmToast&&window.mycrmToast('That JSON is not valid, so it was not applied. Your text is kept so you can fix it.','error');status();return;}bad=false;ta.classList.remove('invalid');g=x;render();});
+var form=document.getElementById('workflow-form');if(form){form.addEventListener('submit',function(){if(!bad)save();});var nb=form.querySelector('[name=name]');if(nb)nb.addEventListener('input',function(){status();});}
+initWrap();buildPalette();g=parse();if(g.nodes.length&&!sel)sel='__t';if(!bad){layout(false);save();}render();
 })();
-
-
-document.querySelectorAll('textarea[name*="template"]').forEach(function(t){
- var bar=document.createElement('div');bar.className='token-bar';
- ['{name}','{phone}','{property}','{business_number}','{site_visit_at}','{followup_at}'].forEach(function(tok){
-  var b=document.createElement('button');b.type='button';b.className='token-chip';b.textContent=tok;
-  b.onclick=function(){var s=t.selectionStart||t.value.length,e=t.selectionEnd||s;
-   t.value=t.value.slice(0,s)+tok+t.value.slice(e);t.focus();t.selectionStart=t.selectionEnd=s+tok.length;
-   t.dispatchEvent(new Event('input',{bubbles:true}));};
-  bar.appendChild(b);});
- t.parentNode.insertBefore(bar,t);
-});
 
 
 /* Installable app + mobile filters (v1.9.3) */
@@ -739,12 +952,30 @@ document.querySelectorAll('textarea[name*="template"]').forEach(function(t){
 })();
 
 
+/* WhatsApp buttons: the tap goes straight to WhatsApp (phones and the app open it then); the CRM is told separately. */
+(function(){
+  function swap(a){
+    var i=a.href.indexOf('#wa=');if(i<0)return;
+    var to;try{to=atob(a.href.slice(i+4).replace(/-/g,'+').replace(/_/g,'/'));}catch(e){return;}
+    if(!/^https:\/\/(wa\.me|web\.whatsapp\.com)\//.test(to))return;
+    // Queue cards keep the CRM address: the server must first check quiet hours, opt-out and "already sent".
+    if(/[?&]queue=/.test(a.href.slice(0,i)))return;
+    a.setAttribute('data-wa-log',a.href.slice(0,i));a.href=to;
+  }
+  document.querySelectorAll('a[href*="#wa="]').forEach(swap);
+  document.addEventListener('click',function(e){
+    var a=e.target.closest&&e.target.closest('a[data-wa-log]');
+    if(a&&!e.defaultPrevented&&window.fetch)fetch(a.getAttribute('data-wa-log'),{credentials:'same-origin',redirect:'manual',keepalive:true}).catch(function(){});
+  });
+})();
+
 /* Mobile App page: share + folder presets (v1.9.4) */
 document.addEventListener('click',function(e){
  var sh=e.target.closest('[data-share-url]');
  if(sh){var d={title:sh.getAttribute('data-share-title')||'',text:sh.getAttribute('data-share-text')||'',url:sh.getAttribute('data-share-url')};
   if(navigator.share){navigator.share(d).catch(function(){});}
-  else if(navigator.clipboard){navigator.clipboard.writeText(d.text||d.url).then(function(){var o=sh.textContent;sh.textContent='Copied';setTimeout(function(){sh.textContent=o;},1500);});}
+  else{var o=sh.textContent,say=function(t){sh.textContent=t;setTimeout(function(){sh.textContent=o;},1500);};
+    window.mycrmCopy(d.text||d.url).then(function(){say('Copied');},function(){say('Copy failed');});}
   return;}
  var ch=e.target.closest('[data-path-set]');
  if(ch){var i=document.getElementById('app-path');if(i){i.value=ch.getAttribute('data-path-set');i.focus();}
@@ -760,20 +991,36 @@ fit();window.addEventListener('resize',fit);})();
 (function(){
   var f=document.getElementById('quick-log'); if(!f) return;
   function field(n){return f.querySelector('[name="'+n+'"]');}
-  function fmt(d){var p=function(n){return n<10?'0'+n:n;};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes());}
+  // Date `days` from today at hh:mm on the CRM site's clock (not the browser's), as a datetime-local value.
+  function siteAt(days,h,m){var d=new Date(Date.now()+(parseInt(f.dataset.tzOffset,10)||0)*1000);d.setUTCDate(d.getUTCDate()+days);d.setUTCHours(h,m,0,0);return d.toISOString().slice(0,16);}
   function setSelect(el,val){el.value=val;el.dispatchEvent(new Event('change',{bubbles:true}));var cs=el.closest('label')&&el.closest('label').querySelector('.cs-label,.select-label'); if(cs){cs.textContent=el.options[el.selectedIndex].text;}}
   f.querySelectorAll('.qchips').forEach(function(box){
+    // A "today" chip whose time has already passed would be rejected on save.
+    box.querySelectorAll('.chip[data-days="0"][data-at]').forEach(function(c){var hm=c.dataset.at.split(':');var now=new Date(Date.now()+(parseInt(f.dataset.tzOffset,10)||0)*1000).toISOString().slice(0,16);c.disabled=siteAt(0,+hm[0],+hm[1])<=now;});
     box.addEventListener('click',function(e){
       var b=e.target.closest('.chip'); if(!b) return;
       var t=box.dataset.target, el=field(t); if(!el) return;
       box.querySelectorAll('.chip').forEach(function(c){c.classList.remove('on');}); b.classList.add('on');
+      f.dataset.dirty='1'; // a chip tap fires no trusted input event, but it is unsaved input
       if(t==='disposition'){ setSelect(el,b.dataset.val);
-        var fu=field('next_followup_at'); if((b.dataset.val==='call_later'||b.dataset.val==='callback'||b.dataset.val==='rnr'||b.dataset.val==='busy')&&fu&&!fu.value){var d=new Date();d.setDate(d.getDate()+1);d.setHours(11,0,0,0);fu.value=fmt(d);}
         if(b.dataset.val==='rnr'||b.dataset.val==='busy'||b.dataset.val==='wrong_number'){var du=field('duration_minutes'); if(du&&!(parseFloat(du.value)>0)) du.value='0';}
       } else if(t==='duration_minutes'){ el.value=b.dataset.val; }
-      else if(t==='next_followup_at'){ var d2=new Date(); d2.setDate(d2.getDate()+parseInt(b.dataset.days,10)); var hm=b.dataset.at.split(':'); d2.setHours(+hm[0],+hm[1],0,0); el.value=fmt(d2); }
+      else if(t==='next_followup_at'){ var hm=b.dataset.at.split(':'); el.value=siteAt(parseInt(b.dataset.days,10),+hm[0],+hm[1]); delete el.dataset.auto; }
     });
   });
+  // Outcomes that need a callback fill tomorrow 11:00. Changing the outcome removes that date again, unless the user set it.
+  var outcome=field('disposition'),followUp=field('next_followup_at');
+  if(outcome&&followUp){
+    followUp.addEventListener('input',function(){delete followUp.dataset.auto;});
+    outcome.addEventListener('change',function(){
+      if(['call_later','callback','rnr','busy'].indexOf(outcome.value)>-1){
+        if(!followUp.value){followUp.value=siteAt(1,11,0);followUp.dataset.auto=followUp.value;}
+      }else if(followUp.dataset.auto){
+        if(followUp.value===followUp.dataset.auto) followUp.value='';
+        delete followUp.dataset.auto;
+      }
+    });
+  }
   // Remember when a phone call started; on return, fill the length and open the form.
   document.querySelectorAll('[data-call]').forEach(function(a){a.addEventListener('click',function(){try{sessionStorage.setItem('mycrmCallStart',String(Date.now()));}catch(e){}});});
   document.addEventListener('visibilitychange',function(){
@@ -825,10 +1072,42 @@ fit();window.addEventListener('resize',fit);})();
   }
   var fab=document.getElementById('help-fab'),panel=document.getElementById('help-panel'),close=document.getElementById('help-close');
   if(fab&&panel){
-    var setOpen=function(o){panel.hidden=!o;fab.setAttribute('aria-expanded',o?'true':'false');if(o){var f=panel.querySelector('summary');if(f)f.focus();}else{fab.focus();}};
+    var setOpen=function(o,stay){panel.hidden=!o;fab.setAttribute('aria-expanded',o?'true':'false');if(o){var f=panel.querySelector('summary');if(f)f.focus();}else if(!stay){fab.focus();}};
     fab.addEventListener('click',function(){setOpen(panel.hidden);});
     if(close)close.addEventListener('click',function(){setOpen(false);});
     document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!panel.hidden)setOpen(false);});
-    document.addEventListener('click',function(e){if(!panel.hidden&&!e.target.closest('#help-panel')&&!e.target.closest('#help-fab'))setOpen(false);});
+    // A click elsewhere closes the panel but leaves focus where the user clicked.
+    document.addEventListener('click',function(e){if(!panel.hidden&&!e.target.closest('#help-panel')&&!e.target.closest('#help-fab'))setOpen(false,true);});
   }
+})();
+
+// Show money inputs in words below the field, e.g. 550000 -> "₹ 5 Lakh 50 Thousand".
+(function(){
+  var sel='input[name="budget_min"],input[name="budget_max"],input[name="deal_value"],input[name="price"],input[name="bk_amount"],input[name$="[revenue]"],#stage-deal';
+  function words(n){
+    var out=[];
+    [[1e7,'Crore'],[1e5,'Lakh'],[1e3,'Thousand'],[100,'Hundred']].forEach(function(u){
+      var q=Math.floor(n/u[0]);
+      if(q){out.push((q>=1000?words(q):q)+' '+u[1]);n%=u[0];}
+    });
+    if(n)out.push(n);
+    return out.join(' ');
+  }
+  function show(input){
+    var hint=input.parentNode.querySelector('.amount-words');
+    if(!hint){
+      hint=document.createElement('small');hint.className='amount-words';
+      input.insertAdjacentElement('afterend',hint);
+    }
+    var n=Math.floor(Number(String(input.value).replace(/,/g,''))); // inputs may carry digit grouping
+    hint.textContent=n>0&&isFinite(n)?'₹ '+words(n):'';
+  }
+  document.querySelectorAll(sel).forEach(show);
+  document.addEventListener('input',function(e){if(e.target.matches(sel))show(e.target);});
+})();
+
+/* Lead Sources: bring the chosen source tab into view in the scrolling strip. */
+(function(){
+  var on=document.querySelector('.ls-tab.active');
+  if(on) on.parentNode.scrollLeft=on.offsetLeft-on.parentNode.offsetLeft-12;
 })();

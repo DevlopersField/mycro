@@ -1,0 +1,42 @@
+/* Dashboard Today list, Getting started checklist and menu group headings. Uses the shared palette only. */
+.today-card,.start-card{margin-bottom:var(--space,20px)}
+.today-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.today-head h2{margin:0 auto 0 0}
+.today-chip{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:700;background:var(--info-bg);color:var(--info)}
+@media(max-width:900px){.today-chip{min-height:44px}}
+.today-chip.is-overdue{background:var(--danger-bg);color:var(--danger)}
+.today-chip.is-today{background:var(--warning-bg);color:var(--warning)}
+.today-group{margin-top:16px;scroll-margin-top:80px}
+.today-group h3{display:flex;align-items:center;gap:8px;margin:0 0 4px;padding-left:10px;border-left:4px solid var(--info);font-size:15px}
+.today-group h3 span{color:var(--muted);font-weight:600}
+.today-group.is-overdue h3{border-color:var(--danger)}
+.today-group.is-today h3{border-color:var(--warning)}
+.today-group.is-visits h3{border-color:var(--success)}
+.today-chip.is-visits{background:var(--success-bg);color:var(--success)}
+.today-row .row-actions{flex-wrap:wrap;justify-content:flex-end}
+.today-wa-off{opacity:.75}
+.today-more{display:inline-block;margin-top:8px;font-weight:700}
+.today-clear{display:flex;align-items:center;gap:8px;color:var(--success);font-weight:700}
+.today-clear svg{width:20px;height:20px}
+.start-card summary{display:flex;align-items:center;gap:12px;cursor:pointer;min-height:32px}
+.start-card summary h2{margin:0 auto 0 0}
+.start-count{color:var(--muted);font-weight:700;font-size:13px}
+.start-card progress{width:100%;height:8px;margin:8px 0;accent-color:var(--brand-fill)}
+.start-card ul{list-style:none;margin:0;padding:0}
+.start-card li{display:flex;align-items:center;gap:10px;min-height:48px;padding:4px 0;border-top:1px solid var(--line)}
+.start-tick{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:none;border-radius:50%;border:2px solid var(--control-line)}
+.start-tick svg{width:14px;height:14px}
+.start-card li.is-done .start-tick{border-color:var(--success);background:var(--success-bg);color:var(--success)}
+.start-card li.is-done .start-label{color:var(--muted);text-decoration:line-through}
+.start-label{margin-right:auto;font-weight:600}
+.sidebar .nav-group{display:block;padding:8px 10px 2px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#9aa4bd}
+/* Clear space and a thin line between the groups under "More". */
+.nav-more-list .nav-group:not(:first-child){margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.12)}
+.more-sheet a+.nav-group{margin-top:8px;padding-top:12px;border-top:1px solid var(--line)}
+body.sidebar-collapsed .sidebar .nav-group{display:none}
+.more-sheet .nav-group{display:block;grid-column:1/-1;padding:10px 10px 2px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+@media(max-width:600px){
+  .today-row{flex-direction:column;align-items:stretch;gap:8px}
+  .today-row .row-actions{justify-content:flex-start}
+  .today-row .row-actions .btn{flex:1;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+}
